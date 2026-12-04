@@ -7,6 +7,7 @@ extends Control
 
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const Board = preload("res://scripts/core/board.gd")
+const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 
 const TEX_KEY := "res://assets/textures/key-v2.png"
 const TEX_LOCK := "res://assets/textures/lock-v2.png"
@@ -16,6 +17,8 @@ var cell_size: int = 64
 var highlight: int = -1
 var hint_cell: int = -1
 var error_cell: int = -1
+# 特殊关显示编号映射（普通关为空字典）；逻辑层始终用内部编号 1..N
+var display_rule: Dictionary = {}
 
 var _board = null
 var _conflicts: Array[int] = []
@@ -181,7 +184,7 @@ func _draw() -> void:
 		var u: Vector2 = d / dist
 		draw_line(pa + u * radius, pb - u * radius, NPTheme.color(NPTheme.LINE), line_w, true)
 
-	# 数字
+	# 数字（特殊关按映射显示：等差 / 倍数）
 	var font_size: int = int(round(s * 0.46))
 	for c in range(int(grid["n"])):
 		var k: int = int(_board.num_at[c])
@@ -194,7 +197,7 @@ func _draw() -> void:
 			col = NPTheme.CONFLICT_TEXT
 		elif _board.is_clue(c):
 			col = NPTheme.CLUE_TEXT
-		NPTheme.text_centered(self, cell_center(c), str(k), font_size, NPTheme.color(col))
+		NPTheme.text_centered(self, cell_center(c), str(SequenceRule.display(k, display_rule)), font_size, NPTheme.color(col))
 
 	_draw_items()
 	_draw_hint()

@@ -11,6 +11,7 @@ const Platform = preload("res://scripts/platform.gd")
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
 const Generator = preload("res://scripts/core/generator.gd")
+const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 
 var _failures: int = 0
 var _checks: int = 0
@@ -26,6 +27,7 @@ func _check(cond: bool, msg: String) -> void:
 func _initialize() -> void:
 	print("[verify] digital-path 核心逻辑回归开始")
 	_verify_layout()
+	_verify_sequence_rule()
 	_verify_levels()
 	_verify_reject_and_items()
 	_verify_segments_and_undo()
@@ -56,6 +58,38 @@ func _verify_layout() -> void:
 		"统计条/操作提示与棋盘上下留白各 >=30px，实际 %d/%d" % [
 			int(desktop["board_top"]) - int(desktop["header_bottom"]),
 			int(desktop["footer_top"]) - int(desktop["board_bottom"])])
+
+
+func _verify_sequence_rule() -> void:
+	# 节奏：5 的倍数关启用特殊规则，等差 / 倍数交替，参数按档轮换
+	_check(SequenceRule.for_level_no(1).is_empty(), "第 1 关为普通关")
+	_check(SequenceRule.for_level_no(7).is_empty(), "第 7 关为普通关")
+	_check(SequenceRule.for_level_no(0).is_empty() and SequenceRule.for_level_no(-5).is_empty(),
+		"非法关卡号为普通关")
+	var r5: Dictionary = SequenceRule.for_level_no(5)
+	_check(String(r5.get("type", "")) == "ap" and int(r5.get("start", 0)) == 1 and int(r5.get("step", 0)) == 2,
+		"第 5 关等差 +2，实际 %s" % str(r5))
+	_check(int(SequenceRule.display(1, r5)) == 1 and int(SequenceRule.display(2, r5)) == 3
+		and int(SequenceRule.display(100, r5)) == 199, "等差映射 1,3,…,199")
+	var r10: Dictionary = SequenceRule.for_level_no(10)
+	_check(String(r10.get("type", "")) == "mult" and int(r10.get("start", 0)) == 2 and int(r10.get("step", 0)) == 2,
+		"第 10 关 2 的倍数，实际 %s" % str(r10))
+	_check(int(SequenceRule.display(1, r10)) == 2 and int(SequenceRule.display(50, r10)) == 100
+		and int(SequenceRule.display(100, r10)) == 200, "倍数映射 2,4,…,200")
+	var r15: Dictionary = SequenceRule.for_level_no(15)
+	_check(String(r15.get("type", "")) == "ap" and int(r15.get("step", 0)) == 3, "第 15 关等差 +3")
+	var r20: Dictionary = SequenceRule.for_level_no(20)
+	_check(String(r20.get("type", "")) == "mult" and int(r20.get("start", 0)) == 3, "第 20 关 3 的倍数")
+	var r25: Dictionary = SequenceRule.for_level_no(25)
+	_check(String(r25.get("type", "")) == "ap" and int(r25.get("step", 0)) == 5, "第 25 关等差 +5")
+	var r30: Dictionary = SequenceRule.for_level_no(30)
+	_check(String(r30.get("type", "")) == "mult" and int(r30.get("start", 0)) == 2, "第 30 关倍数轮换回 2")
+	var r35: Dictionary = SequenceRule.for_level_no(35)
+	_check(String(r35.get("type", "")) == "ap" and int(r35.get("step", 0)) == 2, "第 35 关等差轮换回 +2")
+	_check(not String(SequenceRule.label(r5)).is_empty()
+		and not String(SequenceRule.short_label(r10)).is_empty(), "特殊关有规则说明文案")
+	_check(SequenceRule.label({}).is_empty() and int(SequenceRule.display(7, {})) == 7,
+		"普通关映射为恒等且无文案")
 
 
 func _verify_levels() -> void:
@@ -267,6 +301,10 @@ func _verify_main_scene() -> void:
 	_check(String(inst._hud._btns["title_start"]["text"]).begins_with("第 "),
 		"开始按钮显示关卡号: %s" % str(inst._hud._btns["title_start"]["text"]))
 	_check(inst._level_no == 1, "启动标题页显示第 1 关，实际 %d" % inst._level_no)
+	_check(inst._parse_debug_level(PackedStringArray(["--level=5"])) == 5, "调试参数 --level=5")
+	_check(inst._parse_debug_level(PackedStringArray(["--level", "10"])) == 10, "调试参数 --level 10")
+	_check(inst._parse_debug_level(PackedStringArray(["--level=abc"])) == 0, "非法调试参数回退标题页")
+	_check(inst._parse_debug_level(PackedStringArray([])) == 0, "无调试参数正常启动")
 	_check(String(inst._hud._btns["title_start"]["text"]) == "第 1 关",
 		"开始按钮文字为第 1 关")
 	_check(not inst._hud._btns.has("levels") and not inst._hud._btns.has("menu"),
@@ -401,6 +439,34 @@ func _verify_main_scene() -> void:
 	inst.start_level(0)
 	_check(int(inst._board.num_at[next_cell]) == 0, "再次开始棋盘恢复原始布局")
 	_check(not inst._timer_started, "再次开始计时器复位")
+	# 特殊关端到端：第 5 关等差 / 第 10 关倍数，逻辑层仍按内部编号落子与连线
+	inst._level_no = 5
+	inst.start_level(0)
+	var rule5: Dictionary = inst._rule
+	_check(String(rule5.get("type", "")) == "ap" and int(rule5.get("step", 0)) == 2,
+		"第 5 关启用等差规则，实际 %s" % str(rule5))
+	_check(inst._view.display_rule == rule5, "棋盘视图已应用第 5 关映射")
+	_check(String(inst._hud.rule_tag) == "相邻数差 2", "HUD 玩法提示为等差标签")
+	inst._pointer(start_pos, true)
+	inst._pointer_move(next_pos)
+	inst._pointer(next_pos, false)
+	_check(int(inst._board.num_at[next_cell]) == 2, "等差关拖拽落子仍按内部编号 2")
+	_check(inst._hud._segments.size() == 1 and int(inst._hud._segments[0][0]) == 1
+		and int(inst._hud._segments[0][1]) == 3, "等差关进度条线段按显示编号 1-3")
+	inst._level_no = 10
+	inst.start_level(0)
+	var rule10: Dictionary = inst._rule
+	_check(String(rule10.get("type", "")) == "mult" and int(rule10.get("start", 0)) == 2,
+		"第 10 关启用倍数规则，实际 %s" % str(rule10))
+	_check(String(inst._hud.rule_tag) == "2 的倍数", "HUD 玩法提示为倍数标签")
+	inst._pointer(start_pos, true)
+	inst._pointer_move(next_pos)
+	inst._pointer(next_pos, false)
+	_check(int(inst._board.num_at[next_cell]) == 2, "倍数关拖拽落子仍按内部编号 2")
+	inst._level_no = 1
+	inst.start_level(0)
+	_check(inst._rule.is_empty() and inst._view.display_rule.is_empty()
+		and String(inst._hud.rule_tag).is_empty(), "普通关不应用任何映射")
 	# 5 张棋盘池：取一张立即补一张，关卡号仍按下一关顺序 +1
 	_check(inst._pool != null, "控制器建立了关卡池")
 	_check(inst._pool.count() >= 4, "关卡池启动即有棋盘，实际 %d" % inst._pool.count())

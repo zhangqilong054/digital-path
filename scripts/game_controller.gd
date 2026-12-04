@@ -19,6 +19,7 @@ const LEVEL_FILE := "res://data/levels.json"
 const POOL_FILE := "res://data/levels-pool.json"
 const Generator = preload("res://scripts/core/generator.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
+const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 const GEN_CLUES := 60
 const BACKLOG_LIMIT := 24
 const DESIGN_W := 720.0
@@ -62,6 +63,8 @@ var _level_no: int = 1
 # 5 张棋盘池 + 当前关卡数据（退出/重开复用，不重新取牌）
 var _pool = null
 var _current_level: Dictionary = {}
+# 特殊关显示编号映射（等差 / 倍数）；普通关为空字典。逻辑层始终用内部编号。
+var _rule: Dictionary = {}
 var _at_title: bool = true
 var _error_cell: int = -1
 var _incomplete_notified: bool = false
@@ -109,6 +112,22 @@ func _ready() -> void:
 	_sync_settings()
 
 	_load_levels()
+	# 调试入口：--level N 跳过标题页直接进第 N 关（特殊规则按关卡号生效）
+	var dbg: int = _parse_debug_level(OS.get_cmdline_user_args())
+	if dbg > 0:
+		_level_no = dbg
+		start_level(0)
+
+
+## 解析 "--level N" / "--level=N" 调试参数；无或非法返回 0（正常进标题页）。
+func _parse_debug_level(args: PackedStringArray) -> int:
+	for i in range(args.size()):
+		var a: String = String(args[i])
+		if a == "--level" and i + 1 < args.size():
+			return maxi(0, String(args[i + 1]).to_int())
+		if a.begins_with("--level="):
+			return maxi(0, a.substr(8).to_int())
+	return 0
 
 
 func _exit_tree() -> void:
@@ -298,9 +317,16 @@ func start_level_data(lv: Dictionary) -> void:
 	_hud.set_timer(0.0)
 	_hud.set_hint_count(HINT_BUDGET)
 	_hud.set_stars(0)
+	# 特殊关（第 5 的倍数关）：等差 / 倍数编号映射，逻辑层不变
+	_rule = SequenceRule.for_level_no(_level_no)
+	if _view != null:
+		_view.display_rule = _rule
+	_hud.set_rule_tag(SequenceRule.short_label(_rule))
 	_view.set_highlight(-1)
 	_view.set_hint_target(-1)
 	_redraw()
+	if not SequenceRule.label(_rule).is_empty():
+		_hud.show_toast(SequenceRule.label(_rule))
 
 
 func next_level() -> void:
@@ -342,7 +368,7 @@ func do_hint() -> void:
 	_hints_used += 1
 	_hud.set_hint_count(HINT_BUDGET - _hints_used)
 	_view.set_hint_target(int(hint["cell"]))
-	_hud.show_toast("提示：%d 在这里" % int(hint["number"]))
+	_hud.show_toast("提示：%d 在这里" % SequenceRule.display(int(hint["number"]), _rule))
 	Platform.get_instance().vibrate("light")
 	Platform.get_instance().play_sound("hint")
 
@@ -525,12 +551,13 @@ func _on_touch_end() -> void:
 
 func _reject(why: String, want: int, cell: int) -> void:
 	var msg: String = ""
+	var shown: int = SequenceRule.display(want, _rule)
 	if why == Board.REJECT_TAKEN:
-		msg = "%d 已经存在" % want
+		msg = "%d 已经存在" % shown
 	elif why == Board.REJECT_MISS_NEXT:
-		msg = "%d 还必须挨着 %d" % [want, want + 1]
+		msg = "%d 还必须挨着 %d" % [shown, SequenceRule.display(want + 1, _rule)]
 	elif why == Board.REJECT_NOT_NEAR:
-		msg = "%d 必须挨着 %d" % [want, want - 1]
+		msg = "%d 必须挨着 %d" % [shown, SequenceRule.display(want - 1, _rule)]
 	elif why == Board.REJECT_OCCUPIED:
 		msg = "这格已经有数了"
 	if msg.is_empty():
@@ -611,7 +638,14 @@ func _redraw() -> void:
 		return
 	_board.conflicts(_conflicts)
 	_view.render(_board, _conflicts, _error_cell)
-	_hud.set_progress(int(_board.filled()), _board.segments(), int(_board.linked_count()), int(_grid["n"]))
+	# 特殊关：进度条里的线段区间也按显示编号展示
+	var shown_segs: Array = []
+	if not _rule.is_empty():
+		for seg in _board.segments():
+			shown_segs.append([SequenceRule.display(int(seg[0]), _rule), SequenceRule.display(int(seg[1]), _rule)])
+	else:
+		shown_segs = _board.segments()
+	_hud.set_progress(int(_board.filled()), shown_segs, int(_board.linked_count()), int(_grid["n"]))
 	_hud.set_undo_enabled(_board.can_undo())
 	_sync_meta()
 
@@ -626,7 +660,10 @@ func _sync_meta() -> void:
 		NPTheme.fmt_time(target), int(_board.collected_keys()), int(_board.keys.size()),
 		"已开" if _board.unlocked() else "未开",
 	]
-	_hud.set_info_lines(upper, "按住数字拖动连线 · 轻点已填数字擦除 · 八方向相邻")
+	var lower: String = "按住数字拖动连线 · 轻点已填数字擦除 · 八方向相邻"
+	if not _rule.is_empty():
+		lower = "特殊规则：%s · %s" % [SequenceRule.short_label(_rule), lower]
+	_hud.set_info_lines(upper, lower)
 
 
 func _process(delta: float) -> void:

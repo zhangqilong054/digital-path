@@ -19,6 +19,8 @@ var title: String = "第 1 关"
 var timer_text: String = "0.0s"
 var meta_upper: String = ""
 var meta_lower: String = ""
+# 特殊关玩法提示行（普通关为空串 → 显示默认「从 1 连到 100」）
+var rule_tag: String = ""
 
 var _progress_filled: int = 0
 var _progress_linked: int = 0
@@ -114,6 +116,18 @@ func set_info_lines(upper: String, lower: String) -> void:
 	meta_upper = upper
 	meta_lower = lower
 	queue_redraw()
+
+
+## 特殊关玩法提示：非空时替代「从 1 连到 100」
+func set_rule_tag(tag: String) -> void:
+	rule_tag = tag
+	queue_redraw()
+
+
+func _gameplay_line() -> String:
+	if rule_tag.is_empty():
+		return "从 1 连到 100 · 八方向相邻"
+	return "%s · 八方向相邻" % rule_tag
 
 
 func set_progress(filled: int, segs: Array, linked: int, total: int) -> void:
@@ -613,7 +627,7 @@ func _draw() -> void:
 				NPTheme.color(NPTheme.ERROR_BG, 0.9 * err_p), 3.0)
 			NPTheme.text_centered(self, Vector2(cx, row2_y - 24.0), "-1", 20,
 				NPTheme.color(NPTheme.ERROR_BG, err_p), 40.0)
-	NPTheme.text_centered(self, Vector2(w / 2.0, row2_y), "从 1 连到 100 · 八方向相邻", 18, NPTheme.color(NPTheme.TEXT_DIM), 360.0)
+	NPTheme.text_centered(self, Vector2(w / 2.0, row2_y), _gameplay_line(), 18, NPTheme.color(NPTheme.TEXT_DIM), 360.0)
 	NPTheme.text_centered(self, Vector2(w - 80.0, row2_y), timer_text, 28, NPTheme.color(NPTheme.TEXT_DIM), 160.0)
 
 	_draw_progress(bar_y, label_y)
