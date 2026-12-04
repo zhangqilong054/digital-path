@@ -478,7 +478,10 @@ function validate(file) {
 
     if (!errs.length) {
       const r = countSolutions(grid, Int32Array.from(cl), 2, 500000);
-      if (r.count !== 1) errs.push(`解数 = ${r.count}${r.hitBudget ? '（超预算，未知）' : ''}，应为 1`);
+      // 超预算时即使 count===1 也只是"找到 1 个解"，无法证明唯一 → 必须判失败
+      if (r.hitBudget || r.count !== 1) {
+        errs.push(`解数 = ${r.count}${r.hitBudget ? '（超预算，唯一性未知）' : ''}，应为 1`);
+      }
     }
 
     if (errs.length) {
@@ -567,12 +570,16 @@ function main() {
     const tier = tiers[t];
     const picked = [];
     let attempts = 0;
+    const fail = { path: 0, carve: 0, uniqueness: 0, uniquenessBudget: 0 };
 
     while (picked.length < args.perTier && attempts < args.perTier * 12) {
       attempts++;
       const rng = mulberry32((args.seed + t * 100003 + attempts * 2654435761) >>> 0);
       const path = randomPath(grid, rng);
-      if (!path) continue;
+      if (!path) {
+        fail.path++;
+        continue;
+      }
 
       // 挖到比目标略稀一点（留出「加回线索」的余地，用来优化线索分布）
       const floor = Math.max(2, tier.clues - 4);
@@ -581,13 +588,21 @@ function main() {
       minimalClues.push(minimal);
 
       // 这条路径"太死"：挖不到目标密度，换一条
-      if (minimal > tier.clues) continue;
+      if (minimal > tier.clues) {
+        fail.carve++;
+        continue;
+      }
 
       densify(grid, path, clueAt, tier.clues, rng);
       const clueCount = clueCountOf(clueAt);
 
-      const probe = countSolutions(grid, clueAt, 1, 400000);
-      if (probe.count !== 1) continue; // 兜底：唯一性
+      // 兜底：limit=2 完整重证唯一性；超预算视为未证明，保守丢弃
+      const probe = countSolutions(grid, clueAt, 2, 400000);
+      if (probe.hitBudget) fail.uniquenessBudget++;
+      if (probe.hitBudget || probe.count !== 1) {
+        fail.uniqueness++;
+        continue;
+      }
 
       picked.push({
         clueAt,
@@ -599,7 +614,7 @@ function main() {
     }
 
     if (picked.length < args.perTier) {
-      console.error(`难度「${tier.label}」只生成出 ${picked.length} 题（目标 ${args.perTier}）。`);
+      console.error(`难度「${tier.label}」只生成出 ${picked.length} 题（目标 ${args.perTier}）。失败原因：路径 ${fail.path}，挖空过死 ${fail.carve}，唯一性未证 ${fail.uniqueness}（其中超预算 ${fail.uniquenessBudget}）`);
     }
 
     // 同档内按试错量从小到大排：越前面的越"顺"

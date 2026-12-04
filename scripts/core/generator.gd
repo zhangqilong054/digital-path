@@ -235,16 +235,21 @@ static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberG
 	var nb: Array = grid["nb"]
 	var n: int = int(grid["n"])
 	var floor_clues: int = maxi(2, clues_target - 4)
+	var reason: String = "unknown"
 	for _attempt in range(MAX_LEVEL_ATTEMPTS):
 		var path: Array = random_path(nb, n, rng)
 		if path.is_empty():
+			reason = "path_budget"
 			continue
 		var clues: Array = carve(nb, n, path, rng, floor_clues, SOLVE_BUDGET)
 		if _clue_count(clues) > clues_target:
+			reason = "carve_too_dead"
 			continue  # 这条路径太死，挖不到目标密度
 		densify(w, n, clues, path, clues_target, rng)
-		var probe: Dictionary = count_solutions(nb, n, clues, 1, PATH_BUDGET)
-		if int(probe["count"]) != 1:
+		# 最终校验：limit=2 完整重证唯一性；超预算视为未证明，保守丢弃
+		var probe: Dictionary = count_solutions(nb, n, clues, 2, SOLVE_BUDGET)
+		if int(probe["count"]) != 1 or bool(probe["exhausted"]):
+			reason = "uniqueness_%s" % ("budget" if bool(probe["exhausted"]) else "multi")
 			continue
 		var solution: Array = []
 		solution.resize(n)
@@ -257,4 +262,7 @@ static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberG
 			"clues": clues,
 			"solution": solution,
 		}
+	push_warning("generate_level %dx%d target=%d 全部 %d 次尝试失败，最后原因: %s"
+		% [w, h, clues_target, MAX_LEVEL_ATTEMPTS, reason])
 	return {}
+
