@@ -8,6 +8,7 @@ const Board = preload("res://scripts/core/board.gd")
 const Levels = preload("res://scripts/core/levels.gd")
 const Layout = preload("res://scripts/core/layout.gd")
 const Platform = preload("res://scripts/platform.gd")
+const NPTheme = preload("res://scripts/ui/theme.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
 const Generator = preload("res://scripts/core/generator.gd")
 
@@ -357,6 +358,23 @@ func _verify_main_scene() -> void:
 	_check(inst._hud._btns.has("set_restart") and inst._hud._btns.has("set_exit"),
 		"游戏内设置含重开与退出")
 	_check(inst._hud.blocks_board(), "设置面板挡住棋盘")
+	# 面板排版：整体在屏幕内、上下留白均衡、行与功能键都落在面板内
+	var panel: Rect2 = inst._hud._settings_metrics()["panel"]
+	_check(panel.position.y >= 0.0 and panel.end.y <= 900.0,
+		"设置面板不出屏：%.0f~%.0f" % [panel.position.y, panel.end.y])
+	_check(absf(panel.position.y - (900.0 - panel.end.y)) <= 24.0,
+		"设置面板上下留白均衡：%.0f / %.0f" % [panel.position.y, 900.0 - panel.end.y])
+	var row0: Rect2 = inst._hud._btns["set_row_0"]["rect"]
+	var row2: Rect2 = inst._hud._btns["set_row_2"]["rect"]
+	var act: Rect2 = inst._hud._btns["set_exit"]["rect"]
+	_check(panel.encloses(row0) and panel.encloses(row2) and panel.encloses(act),
+		"设置行与功能键都在面板内")
+	# 长文本截断：进度行的连续段列表在 720 宽下必须收进可用宽度
+	var long_text: String = "已填 73/100 · 已连线 32/100 · 1-2  3-4  5-7  8-9  11-12  13-14  15-16  18-19  21-22  23-24"
+	var fitted: String = NPTheme.fit_text(long_text, 18, 300.0)
+	_check(NPTheme.font().get_string_size(fitted, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= 300.0,
+		"长文本按宽度截断，实际宽度 %.0f" % NPTheme.font().get_string_size(fitted, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
+	_check(fitted.ends_with("…") and fitted.length() < long_text.length(), "截断后带省略号")
 	# 退出前落一子，验证退出再开始时棋盘回到原始布局
 	inst._hud.handle_pointer(Vector2(700, 700), true)
 	inst._pointer(start_pos, true)

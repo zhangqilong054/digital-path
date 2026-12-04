@@ -364,15 +364,32 @@ func _btn(btn_key: String, cx: float, cy: float, w: float, h: float, text: Strin
 	}
 
 
-func _add_settings_buttons() -> void:
+## 设置面板的尺寸与行位：高度按「是否带功能键」收紧，避免底部留出大片空白
+func _settings_metrics() -> Dictionary:
 	var w: float = float(_layout["w"])
 	var h: float = float(_layout["h"])
-	var cy: float = h / 2.0
+	var has_actions: bool = not settings_from_title
+	var panel_h: float = 396.0 if has_actions else 306.0
+	var top: float = roundf(h / 2.0 - panel_h / 2.0)
+	return {
+		"panel": Rect2(w / 2.0 - 310.0, top, 620.0, panel_h),
+		"title_y": top + 50.0,
+		"row0_y": top + 124.0,
+		"row_step": 62.0,
+		"actions_y": top + 344.0,
+	}
+
+
+func _add_settings_buttons() -> void:
+	var w: float = float(_layout["w"])
+	var m: Dictionary = _settings_metrics()
 	for i in range(3):
-		_btn("set_row_%d" % i, w / 2.0, cy - 150.0 + float(i) * 62.0, 520.0, 56.0, "")
+		_btn("set_row_%d" % i, w / 2.0,
+			float(m["row0_y"]) + float(i) * float(m["row_step"]), 520.0, 56.0, "")
 	if not settings_from_title:
-		_btn("set_restart", w / 2.0 - 120.0, cy + 82.0, 220.0, 64.0, "重新开始")
-		_btn("set_exit", w / 2.0 + 120.0, cy + 82.0, 220.0, 64.0, "退出关卡", true, true)
+		var ay: float = float(m["actions_y"])
+		_btn("set_restart", w / 2.0 - 120.0, ay, 220.0, 64.0, "重新开始")
+		_btn("set_exit", w / 2.0 + 120.0, ay, 220.0, 64.0, "退出关卡", true, true)
 
 
 func _rebuild_buttons() -> void:
@@ -672,10 +689,11 @@ func _draw_title() -> void:
 func _draw_settings() -> void:
 	_draw_overlay()
 	var w: float = float(_layout["w"])
-	var h: float = float(_layout["h"])
-	var cy: float = h / 2.0
-	_draw_panel(w / 2.0, cy, 620.0, 540.0)
-	NPTheme.text_centered(self, Vector2(w / 2.0, cy - 214.0), "设 置", 38, NPTheme.color(NPTheme.TEXT_DARK))
+	var m: Dictionary = _settings_metrics()
+	var panel: Rect2 = m["panel"]
+	_draw_panel(panel.position.x + panel.size.x / 2.0, panel.position.y + panel.size.y / 2.0,
+		panel.size.x, panel.size.y)
+	NPTheme.text_centered(self, Vector2(w / 2.0, float(m["title_y"])), "设 置", 38, NPTheme.color(NPTheme.TEXT_DARK))
 	var labels: Array = ["音乐", "音效", "震动"]
 	var states: Array = [music_on, sound_on, vibration_on]
 	for i in range(3):
@@ -724,7 +742,9 @@ func _draw_progress(bar_y: float, label_y: float) -> void:
 	var label_text: String = head
 	if _segments.size() >= 2 and not ranges.is_empty():
 		label_text = "%s · %s" % [head, ranges]
-	NPTheme.text_centered(self, Vector2(w / 2.0, label_y), label_text, 20, NPTheme.color(NPTheme.TEXT_DARK), bw)
+	# 100 格的连续段列表很长，必须按可用宽度截断，否则会溢出屏幕两侧
+	label_text = NPTheme.fit_text(label_text, 18, bw - 12.0)
+	NPTheme.text_centered(self, Vector2(w / 2.0, label_y), label_text, 18, NPTheme.color(NPTheme.TEXT_DARK), bw)
 
 
 func _draw_meta_line(text: String, upper_y: float, lower_y: float) -> void:

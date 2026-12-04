@@ -108,6 +108,23 @@ static func text_centered(
 	ctrl.draw_string(f, pos, text, HORIZONTAL_ALIGNMENT_CENTER, box_w, size, col)
 
 
+## 按最大宽度裁剪文本，超出部分用省略号收尾。
+## text_centered 为了居中会把画布撑到文字实际宽度，长文本因此会溢出到屏幕外，
+## 调用方需要先过一遍这里做截断。
+static func fit_text(text: String, size: int, max_width: float) -> String:
+	if text.is_empty() or max_width <= 0.0:
+		return text
+	var f: Font = font()
+	if f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= max_width:
+		return text
+	var body: String = text
+	while body.length() > 0:
+		body = body.substr(0, body.length() - 1)
+		if f.get_string_size(body + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= max_width:
+			return body + "…"
+	return "…"
+
+
 static func star_text(stars: int) -> String:
 	var n: int = clampi(stars, 0, 3)
 	return "★".repeat(n) + "☆".repeat(3 - n)
