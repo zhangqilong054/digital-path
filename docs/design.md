@@ -25,19 +25,21 @@
 | number-path（Cocos） | digital-path（Godot） | 说明 |
 |---|---|---|
 | `assets/scripts/core/board.ts` | `scripts/core/board.gd` | 落子状态机、边、连线段、钥匙锁、提示、星级、存档、冲突检测 |
-| `assets/scripts/core/levels.ts` | `scripts/core/levels.gd` | 关卡包结构校验 |
-| `tools/gen-levels.mjs` | `tools/gen-levels.mjs` | 离线关卡生成器（从回收站恢复），扩池用 |
+| `assets/scripts/core/levels.ts` | `scripts/core/levels.gd` | 关卡包结构校验（严格整数、解路径连续性、钥匙锁序，release 安全失败） |
+| `tools/gen-levels.mjs` | `tools/gen-levels.mjs` | 离线关卡生成器（从回收站恢复），扩池用；含试错系数难度模型与 `--relabel` |
 | `tools/gen-levels-cpsat.py` | `tools/gen-levels-cpsat.py` | CP-SAT 生成器（需 ortools），生成低线索难关 |
 | — | `scripts/core/generator.gd` | 运行时生成器（移植 mjs 算法），后台线程用 |
 | — | `scripts/core/level_pool.gd` | 5 张棋盘池：取一张补一张，后台生成兜底 |
+| — | `scripts/core/sequence_rule.gd` | 特殊关编号映射层（等差 / 倍数，纯显示层） |
 | — | `data/levels-pool.json` | 离线预生成 165 关兜底池 |
+| — | `tools/stats-levels.mjs` | 多种子批量生成统计（成功率 / 失败原因 / difficulty 分布） |
 | `assets/scripts/core/layout.ts` | `scripts/core/layout.gd` | 竖屏布局纯函数（改为 Godot 坐标系） |
 | `assets/scripts/ui/BoardView.ts` | `scripts/ui/board_view.gd` | `Control._draw()` 绘制棋盘 / 连线 / 数字 / 图标 / 动效 |
 | `assets/scripts/ui/Hud.ts` | `scripts/ui/hud.gd` | 全绘制标题页 / HUD + 指针命中测试 + 设置面板与三类弹窗 |
 | `assets/scripts/ui/EmbeddedIcons.ts` | 已移除 | Godot 直接导入 PNG，不再需要 base64 内嵌与矢量兜底 |
 | `assets/scripts/game/GameController.ts` | `scripts/game_controller.gd` | 输入状态机 + 关卡调度 |
 | `assets/scripts/platform/*` | `scripts/platform.gd` | 单文件适配层：存档 / 音乐 / 音效 / 震动 + 三项设置持久化 |
-| `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关，未改数据 |
+| `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关；2026-12-04 按试错系数重标 difficulty |
 | `assets/resources/textures/*.png` | `assets/textures/*.png` | 原样复制，Godot 自动导入 |
 
 新增 `scripts/ui/theme.gd`（暖纸色板 / 中文字体 / 圆角与居中文字辅助）、`scripts/ui/backdrop.gd`（背景）、
@@ -86,15 +88,40 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 
 - `scripts/core/level_pool.gd`：池管理。开局从预生成池快速填满 5 张，玩家取走一张立即补一张；
   池子只在**预生成池见底**时才启动后台线程实时生成，生成结果经 `Mutex` 回传主线程入池。
-- `scripts/core/generator.gd`：运行时时生成器，移植自原 `tools/gen-levels.mjs`：
+- `scripts/core/generator.gd`：运行时生成器，移植自原 `tools/gen-levels.mjs`：
   随机 Warnsdorff 哈密顿路径 → 按解路相邻度优先挖空 → 每挖一格用「解数计数到 2」验唯一 → 按切比雪夫距离补线索。
-  10×10 实测平均 1.5 秒/关，3/3 成功，全部唯一解。
+  最终唯一性用 `limit=2 + SOLVE_BUDGET` 严格探针完整重证：`count != 1` 或预算耗尽（`exhausted`）一律丢弃，
+  失败原因（路径失败 / 挖空过死 / 唯一性未证 / 超预算）逐次记录，全部尝试失败时 `push_warning`。
+  10×10 实测约 3.2 秒/关，3/3 成功，全部唯一解（严格探针比旧 `limit=1` 探针慢约一倍，属预期代价）。
 - `data/levels-pool.json`：离线预生成 165 关（10×10、60 线索），作为开局与短期兜底；
   与 `data/levels.json` 的 24 关合并成 backlog。
 - 兜底链：池 → 预生成池 → 静态 24 关随机，任何一层空了都不会卡住玩家。
 
 离线工具 `tools/gen-levels.mjs`（零依赖 Node）与 `tools/gen-levels-cpsat.py`（OR-Tools CP-SAT，需 `ortools`）
-从原 number-path 工程恢复，用于扩池或难关生成；`node tools/gen-levels.mjs --validate data/levels.json` 可校验任意关卡包。
+用于扩池或难关生成；`node tools/gen-levels.mjs --validate data/levels.json` 可校验任意关卡包，
+`--relabel <file>` 按试错系数重算 difficulty（重标前逐关完整重证唯一性）。
+
+### 3.8 难度模型
+`difficulty`（1-3）只影响三星目标时间（150/240/330s）。模型按**试错系数**
+gf = 求解节点数 / 空格数划分：gf < 6 → 1，gf < 12 → 2，其余 → 3（阈值取现有 189 关实测分布的 p33/p67 分位校准）。
+实测证明旧「按线索数分档」的标签与 gf 几乎零相关（旧→新迁移矩阵在 9 个组合里均匀分布），
+2026-12-04 已对两份数据执行 `--relabel`：static 变化 14/24（新分布 3/15/6），pool 变化 113/165（新分布 68/47/50）。
+运行时生成的关卡保持普通档 1 不打标（动态关无法人工校准）。求解器同时输出 backtracks / maxDepth / maxBranching
+作为未来完整难度评价器的原料；`tools/stats-levels.mjs` 可批量观察生成成功率与难度分布。
+
+### 3.9 特殊关编号映射
+第 5 的倍数关启用特殊规则，**玩法逻辑不变**（内部仍按 1~N 连线，生成器 / 求解器 / 钥匙锁零改动），
+只有显示编号做映射 disp = start + (k−1)×step：
+
+- 第 5/15/25… 关：等差数列，相邻显示数字差按 2→3→5 轮换（第 5 关显示 1→3→5→…→199）；
+- 第 10/20/30… 关：倍数关，显示编号为 2/3 的倍数（轮换）。
+
+实现集中在 `scripts/core/sequence_rule.gd`（纯函数）；`board_view.gd` 渲染映射值，
+报错 / 提示 / 进度条线段 / 信息条文案同步用显示值。调试参数见 §5。
+
+### 3.10 调试参数
+`--` 之后传给游戏本体：`--level N` 指定关卡号（特殊规则按号生效）、`--board N` 指定静态包第 N 关棋盘内容（1 起）、
+`--debug` 生命与提示不消耗（报错表现保留）。支持 `--x V` 与 `--x=V` 两种写法，可自由组合，不带参数正常进标题页。
 
 ---
 
@@ -117,6 +144,9 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 | 暖纸桌游色板、长屏上下信息条、提示气泡 | 已实现 |
 | 落子 / 连线 / 钥匙 / 错误 / 通关粒子动效 | 已实现 |
 | 音乐 / 音效 / 震动三个开关 + 重新开始 / 退出关卡 | 已实现（桌面 PCM） |
+| 特殊关：第 5 的倍数关等差 / 倍数显示映射，逻辑层零改动 | 已实现 |
+| `--level` / `--board` / `--debug` 调试参数 | 已实现 |
+| 难度按试错系数打标（gf < 6 / < 12 / 其余） | 已实现（离线 + 数据重标；运行时保持普通档） |
 
 **与原作的差异**：
 - 取消固定关卡与选关：每次开始随机抽一关内容，不保存进度、不保存棋盘；关卡号只是局数计数，顺序递增。
@@ -129,25 +159,34 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3094 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3394 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/verify_core.gd
 
-# 主场景运行 90 帧，确认无运行时报错
+# 主场景运行 120 帧后退出；-- 后可带调试参数（如 -- --level=10 --board=2 --debug）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
-  --headless --path "E:/app/games/digital-path" --quit-after 90
+  --headless --path "E:/app/games/digital-path" --quit-after 120
 ```
 
 回归覆盖：24 关按标准解完整重放（落子 / 合并边）、整笔撤销、不变量、99 条边与唯一 `1-100` 段、
-道具派生约束、四种拒绝原因、多段线 / 擦除 / 手动连线去重、提示规则、星级边界、存档非法输入与最佳成绩合并、
-竖屏与长屏布局，以及主场景自动进入已解锁关卡。
+道具派生约束、四种拒绝原因、多段线 / 擦除 / 手动连线去重、提示规则、星级边界、存档非法输入、
+竖屏与长屏布局、特殊关编号映射与参数轮换、坏数据校验拦截（非整数 / 路径断裂 / 钥匙锁序）、
+165 关预生成池逐关完整解重放、池连续 100 张取牌压测、生成器产出合法性（含求解统计字段）、
+特殊关×钥匙锁×撤销×提示组合、调试参数解析与 `--debug` 行为。
+
+离线关卡包校验：
+
+```bash
+node tools/gen-levels.mjs --validate data/levels.json        # 唯一解 + 可完成性 + 严格整数
+node tools/stats-levels.mjs --seeds 10 --per 8               # 多种子生成统计报告
+```
 
 ---
 
 ## 6. 待办
 
-- [ ] 在 Godot 编辑器中打开工程，人工确认中文字体与图标显示（headless 无法验证像素）。
 - [ ] 微信小游戏 / 抖音小游戏导出适配（`platform.gd` 替换实现 + 平台 UI 差异）。
 - [ ] 首包体积测量并回填工作区 `AGENTS.md` 的资源预算表。
-- [ ] 真机试玩三档线索数是否对应 60~120 秒目标时长。
+- [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；验证重标后的三档 difficulty（试错系数分档）是否对应合理的 150/240/330s 三星目标。
+- [ ] 试错系数阈值（6 / 12）仅在现有棋盘规模与线索密度下校准，扩大棋盘或降低线索密度时需用 `stats-levels.mjs` 重新校准。
