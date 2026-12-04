@@ -1,0 +1,450 @@
+## Headless 端到端验证：核心逻辑回归 + 关卡数据校验 + 主场景冒烟。
+## 运行：
+##   Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> --script res://tools/verify_core.gd
+
+extends SceneTree
+
+const Board = preload("res://scripts/core/board.gd")
+const Levels = preload("res://scripts/core/levels.gd")
+const Layout = preload("res://scripts/core/layout.gd")
+const Platform = preload("res://scripts/platform.gd")
+const LevelPool = preload("res://scripts/core/level_pool.gd")
+const Generator = preload("res://scripts/core/generator.gd")
+
+var _failures: int = 0
+var _checks: int = 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	_checks += 1
+	if not cond:
+		_failures += 1
+		push_error("[verify] 失败: %s" % msg)
+
+
+func _initialize() -> void:
+	print("[verify] digital-path 核心逻辑回归开始")
+	_verify_layout()
+	_verify_levels()
+	_verify_reject_and_items()
+	_verify_segments_and_undo()
+	_verify_hint_stars_save()
+	await _verify_main_scene()
+	print("[verify] 共 %d 项断言，失败 %d 项" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func _verify_layout() -> void:
+	var l: Dictionary = Layout.compute_hud_layout(720.0, 1280.0, 10, 10)
+	_check(int(l["cell"]) == 64, "基准屏格子应为 64，实际 %d" % int(l["cell"]))
+	_check(int(l["top_y"]) == 50, "顶栏 y=%d" % int(l["top_y"]))
+	_check(int(l["header_bottom"]) == 256, "头部下界=%d" % int(l["header_bottom"]))
+	_check(int(l["footer_top"]) == 1168, "底栏上界=%d" % int(l["footer_top"]))
+	_check(int(l["board_y"]) == 712, "棋盘中心=%d" % int(l["board_y"]))
+	_check(int(l["board_top"]) == 392 and int(l["board_bottom"]) == 1032, "棋盘上下界")
+	var long_screen: Dictionary = Layout.compute_hud_layout(1080.0, 2340.0, 10, 10)
+	_check(int(long_screen["w"]) == 720, "横屏内容宽夹到 720")
+	_check(int(long_screen["cell"]) == 64, "长屏格子仍为 64")
+	_check(int(long_screen["board_y"]) == 1242, "长屏棋盘中心=%d" % int(long_screen["board_y"]))
+	var desktop: Dictionary = Layout.compute_hud_layout(720.0, 900.0, 10, 10)
+	_check(int(desktop["cell"]) == 46, "桌面预览 720x900 格子缩到 46，实际 %d" % int(desktop["cell"]))
+	_check(int(desktop["board_y"]) == 522 and int(desktop["footer_top"]) == 788,
+		"桌面预览棋盘中心/底栏上界=%d/%d" % [int(desktop["board_y"]), int(desktop["footer_top"])])
+	_check(int(desktop["board_top"]) - int(desktop["header_bottom"]) >= 30
+		and int(desktop["footer_top"]) - int(desktop["board_bottom"]) >= 30,
+		"统计条/操作提示与棋盘上下留白各 >=30px，实际 %d/%d" % [
+			int(desktop["board_top"]) - int(desktop["header_bottom"]),
+			int(desktop["footer_top"]) - int(desktop["board_bottom"])])
+
+
+func _verify_levels() -> void:
+	var f := FileAccess.open("res://data/levels.json", FileAccess.READ)
+	_check(f != null, "levels.json 可打开")
+	if f == null:
+		return
+	var raw: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	_check(raw != null, "levels.json 是合法 JSON")
+	if raw == null:
+		return
+	var pack: Dictionary = Levels.parse_level_pack(raw)
+	_check(int(pack["w"]) == 10 and int(pack["h"]) == 10, "棋盘 10x10")
+	var levels: Array = pack["levels"]
+	_check(levels.size() == 24, "关卡数 24，实际 %d" % levels.size())
+	var grid: Dictionary = Board.build_grid(10, 10)
+
+	for i in range(levels.size()):
+		var lv: Dictionary = levels[i]
+		var b = Board.new(lv, grid)
+		_check(b.clue_numbers.size() >= 44, "关卡 %d 线索数合理" % (i + 1))
+		var sol: Array = lv["solution"]
+		_check(sol.find(1) >= 0 and int(lv["clues"][sol.find(1)]) == 1, "关卡 %d 数字 1 是线索" % (i + 1))
+
+		# 道具派生
+		_check(b.keys.size() == 3, "关卡 %d 有 3 把钥匙" % (i + 1))
+		_check(b.lock >= 0, "关卡 %d 有锁" % (i + 1))
+		for kc in b.keys:
+			_check(int(lv["clues"][kc]) == 0, "关卡 %d 钥匙在空格" % (i + 1))
+			_check(Board.cheb(grid, kc, b.lock) > 1, "关卡 %d 锁不贴钥匙" % (i + 1))
+		for a in range(3):
+			for c in range(a + 1, 3):
+				_check(Board.cheb(grid, b.keys[a], b.keys[c]) > 1, "关卡 %d 钥匙彼此不相邻" % (i + 1))
+		for kc in b.keys:
+			_check(int(sol[kc]) < int(sol[b.lock]), "关卡 %d 钥匙解序早于锁" % (i + 1))
+
+		# 按标准解完整重放一次拖拽
+		b.begin_stroke()
+		var prev_cell: int = int(sol.find(1))
+		for k in range(2, 101):
+			var c: int = int(sol.find(k))
+			if b.num_at[c] == 0:
+				_check(b.place(k, c) == "", "关卡 %d 落子 %d 合法" % [i + 1, k])
+			else:
+				_check(b.link(prev_cell, c), "关卡 %d 合并边 %d-%d" % [i + 1, k - 1, k])
+			prev_cell = c
+		b.commit_stroke()
+
+		_check(b.solved(), "关卡 %d 填满" % (i + 1))
+		_check(b.complete_path(), "关卡 %d 连成唯一一条 1-100" % (i + 1))
+		_check(b.check_invariants().is_empty(), "关卡 %d 不变量成立" % (i + 1))
+		_check(b.edges.size() == 99, "关卡 %d 恰好 99 条边，实际 %d" % [i + 1, b.edges.size()])
+		var segs: Array = b.segments()
+		_check(segs.size() == 1 and int(segs[0][0]) == 1 and int(segs[0][1]) == 100,
+			"关卡 %d 单一线段 1-100" % (i + 1))
+		_check(int(b.linked_count()) == 100, "关卡 %d linkedCount=100" % (i + 1))
+		var out: Array[int] = []
+		_check(b.conflicts(out) == 0, "关卡 %d 完整解无冲突" % (i + 1))
+
+		# 撤销整笔
+		_check(b.undo(), "关卡 %d 可撤销整笔" % (i + 1))
+		_check(int(b.filled()) == b.clue_numbers.size(), "关卡 %d 撤销后只剩线索" % (i + 1))
+		_check(b.edges.is_empty(), "关卡 %d 撤销后边清空" % (i + 1))
+		_check(not b.complete_path(), "关卡 %d 撤销后非完成态" % (i + 1))
+
+
+func _verify_reject_and_items() -> void:
+	var f := FileAccess.open("res://data/levels.json", FileAccess.READ)
+	var raw: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	var lv: Dictionary = Levels.parse_level_pack(raw)["levels"][0]
+	var grid: Dictionary = Board.build_grid(10, 10)
+	var b = Board.new(lv, grid)
+	var sol: Array = lv["solution"]
+	var missing: int = b.first_missing()
+	_check(missing == 2, "首关首个缺失数字为 2")
+	_check(b.can_place(missing, int(sol.find(missing))) == "", "正确位置可落子")
+	_check(b.can_place(missing, 0) != "", "占用格拒绝")
+	_check(b.can_place(1, int(sol.find(2))) == Board.REJECT_TAKEN, "重复数字拒绝")
+	_check(b.can_place(101, 50) == Board.REJECT_RANGE, "越界拒绝")
+	var far: int = 99 if int(sol.find(missing)) != 99 else 98
+	if int(lv["clues"][far]) == 0 and not Board.are_adjacent(grid, far, int(sol.find(missing))):
+		_check(b.can_place(missing, far) == Board.REJECT_NOT_NEAR, "不相邻拒绝")
+
+	# 锁：未收齐钥匙时拒绝，拿齐后放行
+	var lock_cell: int = b.lock
+	var lock_num: int = int(sol[lock_cell])
+	var last_key_num: int = 0
+	for kc in b.keys:
+		last_key_num = maxi(last_key_num, int(sol[kc]))
+	# 先按解序推进到最靠后的钥匙，保证每把钥匙的前驱都已落子
+	for k in range(2, last_key_num + 1):
+		var c: int = int(sol.find(k))
+		if b.num_at[c] == 0:
+			_check(b.place(k, c) == "", "按顺序落子 %d" % k)
+	_check(b.collected_keys() == 3, "已拿 3 把钥匙，实际 %d" % int(b.collected_keys()))
+	_check(b.unlocked(), "钥匙集齐后解锁")
+	_check(b.can_place(lock_num, lock_cell) != Board.REJECT_LOCKED, "解锁后锁格不再拒绝")
+
+
+func _verify_segments_and_undo() -> void:
+	# 6x6 蛇形合成关，便于精确控制多段线
+	var sol: Array = []
+	sol.resize(36)
+	var num: int = 1
+	for y in range(6):
+		for i in range(6):
+			var x: int = i if y % 2 == 0 else 5 - i
+			sol[y * 6 + x] = num
+			num += 1
+	var clues: Array = []
+	clues.resize(36)
+	clues.fill(0)
+	for v in [1, 9, 36]:
+		clues[sol.find(v)] = v
+	var lv: Dictionary = {"id": "synthetic", "difficulty": 1, "clues": clues, "solution": sol}
+	var grid: Dictionary = Board.build_grid(6, 6)
+	var b = Board.new(lv, grid)
+	b.begin_stroke()
+	for k in range(2, 6):
+		_check(b.place(k, int(sol.find(k))) == "", "蛇形关落子 %d" % k)
+	for k in range(10, 13):
+		var why: String = b.place(k, int(sol.find(k)))
+		_check(why == "", "蛇形关落子 %d: %s (cell=%d, lock=%d, keys=%s)" % [k, why, int(sol.find(k)), b.lock, str(b.keys)])
+	b.commit_stroke()
+	var segs: Array = b.segments()
+	_check(segs.size() == 2, "两段线，实际 %d 段" % segs.size())
+	_check(segs.size() == 2 and int(segs[0][0]) == 1 and int(segs[0][1]) == 5, "第一段 1-5")
+	_check(segs.size() == 2 and int(segs[1][0]) == 9 and int(segs[1][1]) == 12, "第二段 9-12")
+	_check(int(b.linked_count()) == 9, "linkedCount=5+4=9")
+	b.begin_stroke()
+	_check(b.erase(int(sol.find(3))), "擦除中间格 3")
+	b.commit_stroke()
+	segs = b.segments()
+	_check(segs.size() == 3, "擦除后三段线")
+	_check(b.undo(), "撤销擦除")
+	segs = b.segments()
+	_check(segs.size() == 2 and int(segs[0][1]) == 5, "撤销恢复 1-5 段")
+
+	# 手动连线：只有真的拖过才建立，重复连线去重
+	var lv2: Dictionary = {
+		"id": "link", "difficulty": 1,
+		"clues": [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+		"solution": sol,
+	}
+	var b2 = Board.new(lv2, grid)
+	_check(b2.link(0, 1), "手动连接相邻线索 1-2")
+	_check(not b2.link(0, 1), "重复连线被去重")
+	var s2: Array = b2.segments()
+	_check(s2.size() == 1 and int(s2[0][0]) == 1 and int(s2[0][1]) == 2, "手动边生成 1-2 段")
+
+
+func _verify_hint_stars_save() -> void:
+	var f := FileAccess.open("res://data/levels.json", FileAccess.READ)
+	var raw: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	var pack: Dictionary = Levels.parse_level_pack(raw)
+	var lv: Dictionary = pack["levels"][0]
+	var b = Board.new(lv, Board.build_grid(10, 10))
+	var hint: Dictionary = Board.next_hint(b, lv["solution"])
+	_check(not hint.is_empty() and int(hint["number"]) == 2, "首步提示为 2")
+
+	_check(Board.target_seconds(1) == 150 and Board.target_seconds(2) == 240 and Board.target_seconds(3) == 330,
+		"星级目标秒数")
+	_check(Board.stars_for(150.0, 0, 0, 1) == 3, "3★ 边界")
+	_check(Board.stars_for(240.0, 1, 1, 1) == 2, "2★ 边界")
+	_check(Board.stars_for(241.0, 2, 0, 1) == 1, "超出 2★ 边界为 1★")
+	_check(Board.stars_for(-5.0, -1, -1, 1) == 3, "负数输入按 0 处理")
+
+	var fresh: Dictionary = Board.parse_save(null, 24)
+	_check(int(fresh["unlocked"]) == 0 and fresh["records"].is_empty(), "空存档")
+	_check(Board.parse_save("not json", 24)["unlocked"] == 0, "非法 JSON 回退新档")
+	_check(Board.parse_save("{\"version\":2}", 24)["unlocked"] == 0, "版本不符回退新档")
+	var good: Dictionary = Board.parse_save("{\"version\":1,\"unlocked\":99,\"records\":[{\"stars\":9,\"bestSeconds\":-3}]}", 24)
+	_check(int(good["unlocked"]) == 23 and good["records"].size() == 1, "unlocked 夹取 / records 截断")
+	_check(int(good["records"][0]["stars"]) == 3 and float(good["records"][0]["bestSeconds"]) == 0.0,
+		"星级与用时夹取")
+	var updated: Dictionary = Board.record_result(good, 0, 1, 88.0, 24)
+	_check(int(updated["records"][0]["stars"]) == 3, "星级只升不降")
+	_check(float(updated["records"][0]["bestSeconds"]) == 0.0, "最佳用时只降不升")
+	_check(int(good["records"][0]["stars"]) == 3 and int(good["unlocked"]) == 23, "recordResult 不改入参")
+	var roundtrip: Dictionary = Board.parse_save(Board.serialize_save(updated), 24)
+	_check(int(roundtrip["unlocked"]) == 23, "存档序列化往返")
+
+
+func _verify_main_scene() -> void:
+	var scene = load("res://scenes/main.tscn")
+	_check(scene != null, "主场景可加载")
+	if scene == null:
+		return
+	var p = Platform.get_instance()
+	var orig_music: bool = p.is_music_on()
+	var orig_sound: bool = p.is_sound_on()
+	var orig_vibration: bool = p.is_vibration_on()
+	# 回归进程不播放音乐：先关掉再 detach，避免 headless 退出时残留 AudioStream 引用
+	p.set_music_on(false)
+	var inst = scene.instantiate()
+	get_root().add_child(inst)
+	await process_frame
+	# _ready 已执行完，此时 detach 音乐播放器，后续只测开关状态不实际播放
+	p.attach_music_player(null)
+	# 启动进入标题页：随机抽一关，等玩家点击「第 xxx 关」
+	_check(inst._at_title, "启动后处于标题页")
+	_check(inst._hud.title_visible and inst._hud.blocks_board(), "标题页显示且挡住棋盘")
+	_check(not inst._view.visible, "标题页隐藏棋盘")
+	_check(inst._hud._btns.has("title_start"), "标题页有开始按钮")
+	_check(String(inst._hud._btns["title_start"]["text"]).begins_with("第 "),
+		"开始按钮显示关卡号: %s" % str(inst._hud._btns["title_start"]["text"]))
+	_check(inst._level_no == 1, "启动标题页显示第 1 关，实际 %d" % inst._level_no)
+	_check(String(inst._hud._btns["title_start"]["text"]) == "第 1 关",
+		"开始按钮文字为第 1 关")
+	_check(not inst._hud._btns.has("levels") and not inst._hud._btns.has("menu"),
+		"已移除选关按钮与旧菜单")
+	# 标题页设置：三开关可见，游戏功能键隐藏
+	var title_settings_btn: Dictionary = inst._hud._btns["title_settings"]
+	var title_settings_pos: Vector2 = title_settings_btn["rect"].position + title_settings_btn["rect"].size / 2.0
+	_check(inst._hud.handle_pointer(title_settings_pos, true), "设置入口吞掉点击")
+	_check(inst._hud.settings_visible and inst._hud.settings_from_title, "标题页打开设置")
+	for i in range(3):
+		_check(inst._hud._btns.has("set_row_%d" % i), "设置含第 %d 个开关" % (i + 1))
+	_check(not inst._hud._btns.has("set_restart") and not inst._hud._btns.has("set_exit"),
+		"标题页设置不显示重开/退出")
+	var before: Array = [p.is_music_on(), p.is_sound_on(), p.is_vibration_on()]
+	for i in range(3):
+		var r: Rect2 = inst._hud._btns["set_row_%d" % i]["rect"]
+		_check(inst._hud.handle_pointer(r.position + r.size / 2.0, true), "开关 %d 吞掉点击" % i)
+	var after: Array = [p.is_music_on(), p.is_sound_on(), p.is_vibration_on()]
+	for i in range(3):
+		_check(bool(after[i]) != bool(before[i]), "开关 %d 状态已翻转" % i)
+	_check([inst._hud.music_on, inst._hud.sound_on, inst._hud.vibration_on] == after,
+		"HUD 三个开关与平台状态一致")
+	# 再点一次恢复原值，避免测试改动用户设置
+	for i in range(3):
+		var r: Rect2 = inst._hud._btns["set_row_%d" % i]["rect"]
+		inst._hud.handle_pointer(r.position + r.size / 2.0, true)
+	inst._hud.handle_pointer(Vector2(700, 700), true)
+	_check(not inst._hud.settings_visible, "点设置外区域关闭面板")
+	# 点「第 xxx 关」开始，再固定到第 1 关做确定性输入回归
+	var start_btn: Dictionary = inst._hud._btns["title_start"]
+	var start_title_pos: Vector2 = start_btn["rect"].position + start_btn["rect"].size / 2.0
+	_check(inst._hud.handle_pointer(start_title_pos, true), "开始按钮吞掉点击")
+	_check(not inst._at_title and not inst._hud.title_visible, "点击开始进入游戏")
+	_check(inst._view.visible and inst._board != null, "游戏显示棋盘并建立棋盘数据")
+	inst.start_level(0)
+	_check(int(inst._layout["w"]) == 720 and int(inst._layout["h"]) == 900,
+		"控制器按 720x900 计算布局，实际 %s" % str(inst._layout))
+	_check(inst._board != null, "控制器已建立棋盘")
+	_check(inst._view != null and inst._hud != null, "控制器已建立 BoardView 与 HUD")
+	_check(int(inst._board.filled()) >= 44, "主场景自动进入已解锁关卡")
+	_check(inst._hud.blocks_board() == false, "开局无弹窗遮挡")
+	_check(not inst._timer_started, "开局计时器未启动")
+	# 指针坐标映射：Control 没有 to_local()，必须从画布坐标反解到棋盘本地坐标
+	var sample_cell: int = 55
+	var view_pos: Vector2 = inst._view.cell_center(sample_cell)
+	var canvas_pos: Vector2 = inst._view.get_global_transform_with_canvas() * view_pos
+	var got_cell: int = inst._cell_at(canvas_pos)
+	_check(got_cell == sample_cell, "指针坐标反解到格子 %d，实际 %d" % [sample_cell, got_cell])
+	_check(inst._cell_at(inst._view.get_global_transform_with_canvas() * Vector2(-40, -40)) == -1,
+		"棋盘外坐标返回 -1")
+	# 端到端输入链路：按下线索 1 → 拖到解中 2 的格子 → 松手，数字 2 应落子
+	Platform.get_instance().attach_player(null)  # 本进程后续不再产生音效对象
+	var sol0: Array = inst._pack["levels"][0]["solution"]
+	var start_cell: int = int(sol0.find(1))
+	var next_cell: int = int(sol0.find(2))
+	var start_pos: Vector2 = inst._view.get_global_transform_with_canvas() * inst._view.cell_center(start_cell)
+	var next_pos: Vector2 = inst._view.get_global_transform_with_canvas() * inst._view.cell_center(next_cell)
+	inst._pointer(start_pos, true)
+	inst._pointer_move(next_pos)
+	inst._pointer(next_pos, false)
+	_check(int(inst._board.num_at[next_cell]) == 2, "拖拽落子 2 成功（输入链路端到端）")
+	_check(inst._timer_started, "填充空格后计时器启动")
+	# 只连接两个已有的线索数字也应启动计时（此前只有落子才会启动）
+	inst.start_level(0)
+	_check(not inst._timer_started, "重开关卡后计时器复位")
+	var link_a: int = int(sol0.find(10))
+	var link_b: int = int(sol0.find(11))
+	var link_a_pos: Vector2 = inst._view.get_global_transform_with_canvas() * inst._view.cell_center(link_a)
+	var link_b_pos: Vector2 = inst._view.get_global_transform_with_canvas() * inst._view.cell_center(link_b)
+	inst._pointer(link_a_pos, true)
+	inst._pointer_move(link_b_pos)
+	inst._pointer(link_b_pos, false)
+	_check(inst._timer_started, "线索间连线后计时器启动")
+	_check(int(inst._board.linked_count()) == 2, "线索 10-11 连线成功")
+	# 擦除玩家落子同样应启动计时
+	inst._pointer(start_pos, true)
+	inst._pointer_move(next_pos)
+	inst._pointer(next_pos, false)
+	inst._timer_started = false
+	inst._pointer(next_pos, true)
+	inst._pointer(next_pos, false)
+	_check(inst._timer_started, "擦除后计时器启动")
+	_check(int(inst._board.num_at[next_cell]) == 0, "擦除落子成功")
+	# 游戏内设置：含重新开始与退出关卡
+	var game_settings_btn: Dictionary = inst._hud._btns["settings"]
+	var game_settings_pos: Vector2 = game_settings_btn["rect"].position + game_settings_btn["rect"].size / 2.0
+	_check(inst._hud.handle_pointer(game_settings_pos, true), "游戏内设置按钮吞掉点击")
+	_check(inst._hud.settings_visible and not inst._hud.settings_from_title, "游戏内打开设置")
+	_check(inst._hud._btns.has("set_restart") and inst._hud._btns.has("set_exit"),
+		"游戏内设置含重开与退出")
+	_check(inst._hud.blocks_board(), "设置面板挡住棋盘")
+	# 退出前落一子，验证退出再开始时棋盘回到原始布局
+	inst._hud.handle_pointer(Vector2(700, 700), true)
+	inst._pointer(start_pos, true)
+	inst._pointer_move(next_pos)
+	inst._pointer(next_pos, false)
+	_check(int(inst._board.num_at[next_cell]) == 2, "退出前已落子")
+	inst._hud.handle_pointer(game_settings_pos, true)
+	var exit_btn: Dictionary = inst._hud._btns["set_exit"]
+	var exit_pos: Vector2 = exit_btn["rect"].position + exit_btn["rect"].size / 2.0
+	var no_before_exit: int = inst._level_no
+	inst._hud.handle_pointer(exit_pos, true)
+	_check(inst._at_title and inst._hud.title_visible, "退出关卡回到标题页")
+	_check(not inst._view.visible, "回标题隐藏棋盘")
+	_check(inst._level_no == no_before_exit,
+		"退出后标题关卡号保持第 %d 关不变，实际第 %d 关" % [no_before_exit, inst._level_no])
+	_check(String(inst._hud._btns["title_start"]["text"]) == "第 %d 关" % no_before_exit,
+		"退出后标题按钮文字保持第 %d 关" % no_before_exit)
+	# 标题页按钮点击：关卡号不变，内容随机抽取
+	var start_title_pos2: Vector2 = inst._hud._btns["title_start"]["rect"].position + inst._hud._btns["title_start"]["rect"].size / 2.0
+	inst._hud.handle_pointer(start_title_pos2, true)
+	_check(inst._level_no == no_before_exit, "标题页随机开始后关卡号仍为第 %d 关" % no_before_exit)
+	_check(inst._hud.title == "第 %d 关" % no_before_exit,
+		"标题页随机开始后游戏标题保持第 %d 关，实际 %s" % [no_before_exit, inst._hud.title])
+	inst.start_level(0)
+	_check(int(inst._board.num_at[next_cell]) == 0, "再次开始棋盘恢复原始布局")
+	_check(not inst._timer_started, "再次开始计时器复位")
+	# 5 张棋盘池：取一张立即补一张，关卡号仍按下一关顺序 +1
+	_check(inst._pool != null, "控制器建立了关卡池")
+	_check(inst._pool.count() >= 4, "关卡池启动即有棋盘，实际 %d" % inst._pool.count())
+	var no_before_next: int = inst._level_no
+	var pool_before: int = inst._pool.count()
+	inst._current_level = {}
+	inst.start_random_level()
+	_check(inst._level_no == no_before_next, "标题页开始不改变关卡号")
+	_check(inst._pool.count() == pool_before, "取走一张后池子立即补满")
+	_check(inst._current_level.has("clues") and inst._current_level.has("solution"),
+		"从池中取到完整关卡数据")
+	_check(int(inst._current_level["clues"].size()) == int(inst._grid["n"]),
+		"关卡线索长度与棋盘一致")
+	_check(int(inst._current_level["solution"].size()) == int(inst._grid["n"]),
+		"关卡解长度与棋盘一致")
+	var prev_id: String = String(inst._current_level.get("id", ""))
+	inst.next_level()
+	_check(inst._level_no == no_before_next + 1,
+		"下一关卡号顺序 +1：第 %d 关 → 第 %d 关" % [no_before_next, inst._level_no])
+	_check(String(inst._current_level.get("id", "")) != prev_id,
+		"下一关换成池中另一张棋盘")
+	_check(inst._hud.title == "第 %d 关" % inst._level_no,
+		"下一关后游戏标题与顺序关卡号一致，实际 %s" % inst._hud.title)
+	inst.exit_level()
+	_check(inst._level_no == no_before_next + 1, "下一关后退出，关卡号保持第 %d 关" % inst._level_no)
+	# 通关后退出：这张棋盘已用掉，销毁并在下次开始时取新牌
+	inst._won = true
+	inst.exit_level()
+	_check(inst._current_level.is_empty(), "通关后退出销毁当前棋盘")
+	inst._won = false
+	# 后台生成器：10x10 单关必须唯一解且结构合法
+	var rng_gen := RandomNumberGenerator.new()
+	rng_gen.seed = 20261204
+	var gen_lv: Dictionary = Generator.generate_level(10, 10, 60, rng_gen)
+	_check(not gen_lv.is_empty(), "GDScript 生成器产出关卡")
+	if not gen_lv.is_empty():
+		_check(int(gen_lv["clues"].size()) == 100 and int(gen_lv["solution"].size()) == 100,
+			"生成关卡字段长度正确")
+		var clue_count: int = 0
+		var one_is_clue: bool = false
+		for c in range(100):
+			if int(gen_lv["clues"][c]) != 0:
+				clue_count += 1
+				if int(gen_lv["clues"][c]) == 1:
+					one_is_clue = true
+		_check(clue_count == 60, "生成关卡线索数为 60，实际 %d" % clue_count)
+		_check(one_is_clue, "生成关卡把 1 设为线索")
+		var probe: Dictionary = Generator.count_solutions(
+			Board.build_grid(10, 10)["nb"], 100, gen_lv["clues"], 2, 400000)
+		_check(int(probe["count"]) == 1, "生成关卡唯一解，实际解数 %d" % int(probe["count"]))
+	# 空预生成池：后台线程也能自行产出并校验
+	var empty_pool = LevelPool.new()
+	empty_pool.setup(10, 10, 60, [])
+	var waited: float = 0.0
+	while empty_pool.count() == 0 and waited < 15.0:
+		await create_timer(0.2).timeout
+		empty_pool.poll()
+		waited += 0.2
+	_check(empty_pool.count() > 0, "空预生成池也由后台线程补出棋盘（等待 %.1fs）" % waited)
+	empty_pool.stop()
+	# 恢复用户设置；音乐播放器已 detach，整个回归未创建音频流
+	p.set_music_on(orig_music)
+	p.set_sound_on(orig_sound)
+	p.set_vibration_on(orig_vibration)
+	inst.queue_free()

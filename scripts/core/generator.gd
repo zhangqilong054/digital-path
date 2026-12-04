@@ -1,0 +1,260 @@
+## 运行时关卡生成器（纯逻辑，不依赖引擎节点）
+##
+## 移植自原 number-path 的 tools/gen-levels.mjs（Warnsdorff + 挖空 + 解数计数）。
+## 只做「生成 + 唯一解校验」，不负责调度与线程；调用方可在后台线程里跑本文件。
+##
+## 产出与 data/levels.json 的单个关卡结构一致：
+##   { "id", "difficulty", "clues": Array[int], "solution": Array[int] }
+
+extends RefCounted
+
+const Board = preload("res://scripts/core/board.gd")
+
+const PATH_BUDGET := 400000
+const SOLVE_BUDGET := 300000
+const MAX_LEVEL_ATTEMPTS := 24
+
+
+# ---------- 随机哈密顿路径 ----------
+
+static func random_path(nb: Array, n: int, rng: RandomNumberGenerator, budget: int = PATH_BUDGET) -> Array:
+	var vis: Array = []
+	vis.resize(n)
+	vis.fill(false)
+	var path: Array = []
+	path.resize(n)
+	path.fill(0)
+	var left: Array = [budget]
+	var start: int = rng.randi_range(0, n - 1)
+	vis[start] = true
+	path[0] = start
+	if _path_dfs(1, start, nb, vis, path, rng, left, n):
+		return path
+	return []
+
+
+static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rng: RandomNumberGenerator, left: Array, n: int) -> bool:
+	if dep == n:
+		return true
+	var cands: Array = []
+	for t in nb[cur]:
+		if vis[t]:
+			continue
+		var deg: int = 0
+		for tt in nb[t]:
+			if not vis[tt]:
+				deg += 1
+		cands.append({"c": t, "d": deg, "r": rng.randf()})
+	# Warnsdorff：优先走「出口最少」的格子，度数相同按随机数排
+	cands.sort_custom(func(a, b):
+		if a["d"] != b["d"]:
+			return a["d"] < b["d"]
+		return a["r"] < b["r"])
+	for item in cands:
+		left[0] -= 1
+		if left[0] < 0:
+			return false
+		vis[item["c"]] = true
+		path[dep] = item["c"]
+		if _path_dfs(dep + 1, item["c"], nb, vis, path, rng, left, n):
+			return true
+		vis[item["c"]] = false
+	return false
+
+
+# ---------- 解数计数（最多数到 limit） ----------
+
+## 返回 { "count": 解数, "nodes": 搜索节点数, "exhausted": 预算是否耗尽 }
+## 预算耗尽时 count 不可信，调用方应按「不唯一」保守处理。
+static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET) -> Dictionary:
+	var num_of: Array = []
+	num_of.resize(n)
+	num_of.fill(0)
+	var cell_of: Array = []
+	cell_of.resize(n + 1)
+	cell_of.fill(-1)
+	for c in range(n):
+		var v: int = int(clue_at[c])
+		if v <= 0:
+			continue
+		if cell_of[v] != -1:
+			return {"count": 0, "nodes": 0, "exhausted": false}
+		cell_of[v] = c
+		num_of[c] = v
+	var state: Array = [0, 0, false]  # count, nodes, exhausted
+	_solve(2, n, nb, num_of, cell_of, limit, state, budget)
+	return {"count": state[0], "nodes": state[1], "exhausted": state[2]}
+
+
+static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int) -> bool:
+	if state[0] >= limit:
+		return true
+	if state[1] > budget:
+		state[2] = true
+		return true
+	if k > n:
+		state[0] += 1
+		return state[0] >= limit
+	state[1] += 1
+	var prev: int = cell_of[k - 1]
+	if prev == -1:
+		return false
+	var fixed: int = cell_of[k]
+	if fixed != -1:
+		if not (fixed in nb[prev]):
+			return false
+		return _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget)
+	for nx in nb[prev]:
+		if num_of[nx] != 0:
+			continue
+		cell_of[k] = nx
+		num_of[nx] = k
+		if _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget):
+			return true
+		cell_of[k] = -1
+		num_of[nx] = 0
+	return false
+
+
+# ---------- 线索分布 ----------
+
+static func _path_links(path: Array, n: int) -> Dictionary:
+	var prev: Array = []
+	prev.resize(n)
+	prev.fill(-1)
+	var nxt: Array = []
+	nxt.resize(n)
+	nxt.fill(-1)
+	for k in range(path.size()):
+		var c: int = int(path[k])
+		if k > 0:
+			prev[c] = int(path[k - 1])
+		if k < path.size() - 1:
+			nxt[c] = int(path[k + 1])
+	return {"prev": prev, "nxt": nxt}
+
+
+## 该格在解路上有几个相邻线索：2=夹在中间，0=孤立
+static func _adj_penalty(c: int, clues: Array, links: Dictionary) -> int:
+	var p: int = int(links["prev"][c])
+	var q: int = int(links["nxt"][c])
+	var score: int = 0
+	if p >= 0 and int(clues[p]) != 0:
+		score += 1
+	if q >= 0 and int(clues[q]) != 0:
+		score += 1
+	return score
+
+
+static func _clue_count(clues: Array) -> int:
+	var total: int = 0
+	for v in clues:
+		if int(v) != 0:
+			total += 1
+	return total
+
+
+# ---------- 挖空 / 补线索 ----------
+
+## 从「全线索」开始挖空，挖掉后仍唯一才保留；挖到 floor 条即停。
+static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int) -> Array:
+	var clues: Array = []
+	clues.resize(n)
+	clues.fill(0)
+	for k in range(path.size()):
+		clues[int(path[k])] = k + 1
+	var keep: int = int(path[0])
+	var links: Dictionary = _path_links(path, n)
+	for _pass in range(2):
+		var changed: bool = false
+		var order: Array = []
+		for c in range(n):
+			if c != keep and int(clues[c]) != 0:
+				order.append(c)
+		order.sort_custom(func(a, b):
+			return _adj_penalty(a, clues, links) > _adj_penalty(b, clues, links))
+		for c in order:
+			if _clue_count(clues) <= floor_clues:
+				return clues
+			var saved: int = int(clues[c])
+			clues[c] = 0
+			var res: Dictionary = count_solutions(nb, n, clues, 2, budget)
+			if int(res["count"]) == 1 and not bool(res["exhausted"]):
+				changed = true
+			else:
+				clues[c] = saved
+		if not changed:
+			break
+	return clues
+
+
+static func _cheb(w: int, a: int, b: int) -> int:
+	return maxi(absi(a % w - b % w), absi(floori(float(a) / float(w)) - floori(float(b) / float(w))))
+
+
+## 补线索到 target 条：优先离现有线索远、且在解路上不与线索相邻的格子。
+static func densify(w: int, n: int, clues: Array, path: Array, target: int, rng: RandomNumberGenerator) -> void:
+	var solution: Array = []
+	solution.resize(n)
+	solution.fill(0)
+	for k in range(path.size()):
+		solution[int(path[k])] = k + 1
+	var links: Dictionary = _path_links(path, n)
+	var count: int = _clue_count(clues)
+	while count < target:
+		var best: int = -1
+		var best_score: float = -1e9
+		for c in range(n):
+			if int(clues[c]) != 0:
+				continue
+			var dmin: int = 0
+			var first: bool = true
+			for x in range(n):
+				if int(clues[x]) == 0:
+					continue
+				var d: int = _cheb(w, c, x)
+				if first or d < dmin:
+					dmin = d
+					first = false
+			# 连续线索会直接把路径送给玩家，权重高于空间距离
+			var score: float = float(dmin) - 2.5 * float(_adj_penalty(c, clues, links)) + rng.randf() * 0.5
+			if score > best_score:
+				best_score = score
+				best = c
+		if best < 0:
+			break
+		clues[best] = solution[best]
+		count += 1
+
+
+# ---------- 对外入口 ----------
+
+## 生成一关并校验唯一解；失败返回空字典。
+static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator) -> Dictionary:
+	var grid: Dictionary = Board.build_grid(w, h)
+	var nb: Array = grid["nb"]
+	var n: int = int(grid["n"])
+	var floor_clues: int = maxi(2, clues_target - 4)
+	for _attempt in range(MAX_LEVEL_ATTEMPTS):
+		var path: Array = random_path(nb, n, rng)
+		if path.is_empty():
+			continue
+		var clues: Array = carve(nb, n, path, rng, floor_clues, SOLVE_BUDGET)
+		if _clue_count(clues) > clues_target:
+			continue  # 这条路径太死，挖不到目标密度
+		densify(w, n, clues, path, clues_target, rng)
+		var probe: Dictionary = count_solutions(nb, n, clues, 1, PATH_BUDGET)
+		if int(probe["count"]) != 1:
+			continue
+		var solution: Array = []
+		solution.resize(n)
+		solution.fill(0)
+		for k in range(path.size()):
+			solution[int(path[k])] = k + 1
+		return {
+			"id": "gen-%dx%d-%d" % [w, h, Time.get_ticks_usec()],
+			"difficulty": 1,
+			"clues": clues,
+			"solution": solution,
+		}
+	return {}
