@@ -9,7 +9,7 @@
   "levels": [
     {
       "id": "np-10x10-e01",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         49,
         50,
@@ -217,7 +217,7 @@
     },
     {
       "id": "np-10x10-e03",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         5,
@@ -633,7 +633,7 @@
     },
     {
       "id": "np-10x10-e02",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         64,
         0,
@@ -841,7 +841,7 @@
     },
     {
       "id": "np-10x10-e04",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         4,
         0,
@@ -1257,7 +1257,7 @@
     },
     {
       "id": "np-10x10-e08",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         1,
@@ -1465,7 +1465,7 @@
     },
     {
       "id": "np-10x10-e07",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         7,
@@ -1881,7 +1881,7 @@
     },
     {
       "id": "np-10x10-m06",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         18,
@@ -2297,7 +2297,7 @@
     },
     {
       "id": "np-10x10-m03",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         29,
@@ -2713,7 +2713,7 @@
     },
     {
       "id": "np-10x10-m02",
-      "difficulty": 2,
+      "difficulty": 1,
       "clues": [
         75,
         0,
@@ -3545,7 +3545,7 @@
     },
     {
       "id": "np-10x10-h03",
-      "difficulty": 3,
+      "difficulty": 2,
       "clues": [
         15,
         0,
@@ -3753,7 +3753,7 @@
     },
     {
       "id": "np-10x10-h04",
-      "difficulty": 3,
+      "difficulty": 2,
       "clues": [
         0,
         51,
@@ -4169,7 +4169,7 @@
     },
     {
       "id": "np-10x10-h06",
-      "difficulty": 3,
+      "difficulty": 2,
       "clues": [
         0,
         32,
@@ -4377,7 +4377,7 @@
     },
     {
       "id": "np-10x10-h07",
-      "difficulty": 3,
+      "difficulty": 2,
       "clues": [
         3,
         0,
@@ -4793,7 +4793,7 @@
     },
     {
       "id": "np-10x10-h02",
-      "difficulty": 3,
+      "difficulty": 2,
       "clues": [
         1,
         0,

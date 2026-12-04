@@ -57,6 +57,8 @@ var _won: bool = false
 var _failed: bool = false
 var _lives: int = MAX_ERRORS
 var _hints_used: int = 0
+var _debug: bool = false       # --debug：生命与提示不消耗（调试用）
+var _board_index: int = 0      # --board N：静态包第 N 关的棋盘内容（1 起）
 var _rng := RandomNumberGenerator.new()
 # 显示用的关卡号：从 1 起顺序递增，与随机抽取的内容索引解耦
 var _level_no: int = 1
@@ -112,22 +114,45 @@ func _ready() -> void:
 	_sync_settings()
 
 	_load_levels()
-	# 调试入口：--level N 跳过标题页直接进第 N 关（特殊规则按关卡号生效）
-	var dbg: int = _parse_debug_level(OS.get_cmdline_user_args())
-	if dbg > 0:
-		_level_no = dbg
-		start_level(0)
+	# 调试入口：--level N 跳过标题页直进第 N 关（特殊规则按关卡号生效）；
+	# --board N 指定静态包第 N 关的棋盘内容；--debug 生命与提示不消耗。
+	var dbg: Dictionary = _parse_debug_args(OS.get_cmdline_user_args())
+	_debug = bool(dbg["debug"])
+	_board_index = int(dbg["board"])
+	if int(dbg["level"]) > 0:
+		_level_no = int(dbg["level"])
+	if int(dbg["level"]) > 0 or _board_index > 0:
+		start_level(_board_index - 1)
 
 
-## 解析 "--level N" / "--level=N" 调试参数；无或非法返回 0（正常进标题页）。
-func _parse_debug_level(args: PackedStringArray) -> int:
-	for i in range(args.size()):
+## 解析调试参数；支持 "--x V" 与 "--x=V" 两种写法。
+##   --level N  关卡号（影响特殊规则），0 = 不指定
+##   --board N  静态包第 N 关棋盘内容（1 起），0 = 首关
+##   --debug    生命与提示不消耗
+## 无参数返回全默认值（正常进标题页）。
+func _parse_debug_args(args: PackedStringArray) -> Dictionary:
+	var out: Dictionary = {"level": 0, "board": 0, "debug": false}
+	var i: int = 0
+	while i < args.size():
 		var a: String = String(args[i])
-		if a == "--level" and i + 1 < args.size():
-			return maxi(0, String(args[i + 1]).to_int())
-		if a.begins_with("--level="):
-			return maxi(0, a.substr(8).to_int())
-	return 0
+		var val: String = ""
+		var has_val: bool = false
+		var eq: int = a.find("=")
+		if eq > 0:
+			val = a.substr(eq + 1)
+			a = a.substr(0, eq)
+			has_val = true
+		elif i + 1 < args.size() and not String(args[i + 1]).begins_with("--"):
+			val = String(args[i + 1])
+			has_val = true
+		if a == "--level" and has_val:
+			out["level"] = maxi(0, val.to_int())
+		elif a == "--board" and has_val:
+			out["board"] = maxi(0, val.to_int())
+		elif a == "--debug":
+			out["debug"] = true
+		i += 1
+	return out
 
 
 func _exit_tree() -> void:
@@ -202,6 +227,10 @@ func _load_levels() -> void:
 		_hud.set_title("关卡数据非法")
 		return
 	_pack = Levels.parse_level_pack(raw)
+	if _pack.is_empty():
+		_hud.set_title("关卡数据非法")
+		push_error("[digital-path] %s" % Levels.last_error())
+		return
 	if int(_pack["w"]) != int(_grid["w"]) or int(_pack["h"]) != int(_grid["h"]):
 		_grid = Board.build_grid(int(_pack["w"]), int(_pack["h"]))
 		_rebuild_view()
@@ -212,7 +241,9 @@ func _load_levels() -> void:
 	var pool_raw: Variant = _read_json(POOL_FILE)
 	if pool_raw != null:
 		var pool_pack: Dictionary = Levels.parse_level_pack(pool_raw)
-		if int(pool_pack["w"]) == int(_pack["w"]) and int(pool_pack["h"]) == int(_pack["h"]):
+		if pool_pack.is_empty():
+			push_warning("[digital-path] 关卡池数据非法，仅用静态关卡: %s" % Levels.last_error())
+		elif int(pool_pack["w"]) == int(_pack["w"]) and int(pool_pack["h"]) == int(_pack["h"]):
 			var pool_levels: Array = pool_pack["levels"].duplicate()
 			pool_levels.shuffle()
 			backlog.append_array(pool_levels.slice(0, BACKLOG_LIMIT))
@@ -364,6 +395,14 @@ func do_hint() -> void:
 	var hint: Dictionary = Board.next_hint(_board, _current_level["solution"])
 	if hint.is_empty():
 		_hud.show_toast("暂时没有可用提示")
+		return
+	if _debug:
+		_hints_used = 0
+		_hud.set_hint_count(HINT_BUDGET)
+		_view.set_hint_target(int(hint["cell"]))
+		_hud.show_toast("提示：%d 在这里（调试模式不消耗）" % SequenceRule.display(int(hint["number"]), _rule))
+		Platform.get_instance().vibrate("light")
+		Platform.get_instance().play_sound("hint")
 		return
 	_hints_used += 1
 	_hud.set_hint_count(HINT_BUDGET - _hints_used)
@@ -573,8 +612,14 @@ func _register_error(cell: int) -> void:
 	if _won or _failed or _error_in_stroke:
 		return
 	_error_in_stroke = true
-	_lives = maxi(0, _lives - 1)
 	_error_cell = cell
+	if _debug:
+		# 调试模式：只保留报错表现，不扣生命、不会失败
+		_view.pulse_cell(cell, "error")
+		Platform.get_instance().play_sound("error")
+		_redraw()
+		return
+	_lives = maxi(0, _lives - 1)
 	_hud.set_lives(_lives, MAX_ERRORS)
 	_hud.pulse_lives(_lives)
 	_view.pulse_cell(cell, "error")

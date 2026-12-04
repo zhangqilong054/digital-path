@@ -29,6 +29,9 @@ func _initialize() -> void:
 	_verify_layout()
 	_verify_sequence_rule()
 	_verify_levels()
+	_verify_levels_validation()
+	_verify_pool_levels()
+	_verify_pool_stress()
 	_verify_reject_and_items()
 	_verify_segments_and_undo()
 	_verify_hint_stars_save()
@@ -90,6 +93,118 @@ func _verify_sequence_rule() -> void:
 		and not String(SequenceRule.short_label(r10)).is_empty(), "特殊关有规则说明文案")
 	_check(SequenceRule.label({}).is_empty() and int(SequenceRule.display(7, {})) == 7,
 		"普通关映射为恒等且无文案")
+
+
+## 合成 6x6 蛇形解（行内往返），路径天然连续
+func _make_snake_solution() -> Array:
+	var sol: Array = []
+	sol.resize(36)
+	var num: int = 1
+	for y in range(6):
+		for i in range(6):
+			var x: int = i if y % 2 == 0 else 5 - i
+			sol[y * 6 + x] = num
+			num += 1
+	return sol
+
+
+## 坏数据必须被解析器拒绝：严格整数、解路径连续性、钥匙锁序、release 安全失败
+func _verify_levels_validation() -> void:
+	var sol: Array = _make_snake_solution()
+	var clues: Array = []
+	clues.resize(36)
+	clues.fill(0)
+	for v in [1, 9, 36]:
+		clues[sol.find(v)] = v
+
+	var pack: Dictionary = {"version": 1, "grid": {"w": 6, "h": 6},
+		"levels": [{"id": "syn", "difficulty": 1, "clues": clues, "solution": sol}]}
+	_check(not Levels.parse_level_pack(pack).is_empty(), "合法合成包可解析")
+
+	var bad: Dictionary = pack.duplicate(true)
+	bad["levels"][0]["clues"] = clues.duplicate()
+	bad["levels"][0]["clues"][3] = 2.5
+	_check(Levels.parse_level_pack(bad).is_empty() and String(Levels.last_error()).contains("非整数"),
+		"clues 非整数被拒绝: %s" % Levels.last_error())
+
+	var bad2: Dictionary = pack.duplicate(true)
+	var dup: Array = sol.duplicate()
+	dup[10] = sol[20]
+	bad2["levels"][0]["solution"] = dup
+	_check(Levels.parse_level_pack(bad2).is_empty() and String(Levels.last_error()).contains("重复"),
+		"solution 重复数字被拒绝: %s" % Levels.last_error())
+
+	var bad3: Dictionary = pack.duplicate(true)
+	var broken: Array = sol.duplicate()
+	var a10: int = broken.find(10)
+	var a20: int = broken.find(20)
+	broken[a10] = 20
+	broken[a20] = 10
+	bad3["levels"][0]["solution"] = broken
+	_check(Levels.parse_level_pack(bad3).is_empty() and String(Levels.last_error()).contains("不连续"),
+		"解路径断裂被拒绝: %s" % Levels.last_error())
+
+	var bad4: Dictionary = pack.duplicate(true)
+	var cl: Array = clues.duplicate()
+	cl[clues.find(1)] = 0
+	bad4["levels"][0]["clues"] = cl
+	_check(Levels.parse_level_pack(bad4).is_empty() and String(Levels.last_error()).contains("线索"),
+		"「1 必须是线索」被拒绝")
+
+	var pack5: Dictionary = {"version": 1, "grid": {"w": 6, "h": 6},
+		"levels": [{"id": "syn", "difficulty": 1, "clues": clues, "solution": sol,
+			"keys": [sol.find(5), sol.find(10), sol.find(35)], "lock": sol.find(30)}]}
+	_check(Levels.parse_level_pack(pack5).is_empty() and String(Levels.last_error()).contains("解序"),
+		"钥匙解序晚于锁被拒绝: %s" % Levels.last_error())
+
+	var pack6: Dictionary = {"version": 1, "grid": {"w": 6, "h": 6},
+		"levels": [{"id": "syn", "difficulty": 1, "clues": clues, "solution": sol,
+			"keys": [sol.find(5), sol.find(10), sol.find(15)], "lock": sol.find(30)}]}
+	_check(not Levels.parse_level_pack(pack6).is_empty(), "合法钥匙锁配置可解析")
+
+	var bad7: Dictionary = pack.duplicate(true)
+	bad7["levels"][0]["keys"] = [0, 1, 2.5]
+	bad7["levels"][0]["lock"] = 3
+	_check(Levels.parse_level_pack(bad7).is_empty() and String(Levels.last_error()).contains("非整数"),
+		"keys 非整数被拒绝: %s" % Levels.last_error())
+
+
+## 预生成池 165 关：运行时解析 + 逐关按标准解完整重放
+func _verify_pool_levels() -> void:
+	var f := FileAccess.open("res://data/levels-pool.json", FileAccess.READ)
+	_check(f != null, "levels-pool.json 可打开")
+	if f == null:
+		return
+	var raw: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	var pack: Dictionary = Levels.parse_level_pack(raw)
+	_check(not pack.is_empty(), "关卡池通过解析与路径连续性校验")
+	if pack.is_empty():
+		return
+	var levels: Array = pack["levels"]
+	_check(levels.size() == 165, "关卡池 165 关，实际 %d" % levels.size())
+	var grid: Dictionary = Board.build_grid(int(pack["w"]), int(pack["h"]))
+	for i in range(levels.size()):
+		var lv: Dictionary = levels[i]
+		var b = Board.new(lv, grid)
+		var sol: Array = lv["solution"]
+		b.begin_stroke()
+		var prev_cell: int = int(sol.find(1))
+		var ok := true
+		for k in range(2, 101):
+			var c: int = int(sol.find(k))
+			if b.num_at[c] == 0:
+				if b.place(k, c) != "":
+					_check(false, "池关 %d 落子 %d 失败: %s" % [i + 1, k, b.place(k, c)])
+					ok = false
+					break
+			else:
+				b.link(prev_cell, c)
+			prev_cell = c
+		b.commit_stroke()
+		if ok:
+			_check(b.solved() and b.complete_path() and b.edges.size() == 99,
+				"池关 %d 完整解重放通过" % (i + 1))
 
 
 func _verify_levels() -> void:
@@ -301,10 +416,31 @@ func _verify_main_scene() -> void:
 	_check(String(inst._hud._btns["title_start"]["text"]).begins_with("第 "),
 		"开始按钮显示关卡号: %s" % str(inst._hud._btns["title_start"]["text"]))
 	_check(inst._level_no == 1, "启动标题页显示第 1 关，实际 %d" % inst._level_no)
-	_check(inst._parse_debug_level(PackedStringArray(["--level=5"])) == 5, "调试参数 --level=5")
-	_check(inst._parse_debug_level(PackedStringArray(["--level", "10"])) == 10, "调试参数 --level 10")
-	_check(inst._parse_debug_level(PackedStringArray(["--level=abc"])) == 0, "非法调试参数回退标题页")
-	_check(inst._parse_debug_level(PackedStringArray([])) == 0, "无调试参数正常启动")
+	_check(inst._parse_debug_args(PackedStringArray(["--level=5"]))["level"] == 5, "调试参数 --level=5")
+	_check(inst._parse_debug_args(PackedStringArray(["--level", "10"]))["level"] == 10, "调试参数 --level 10")
+	_check(inst._parse_debug_args(PackedStringArray(["--level=abc"]))["level"] == 0, "非法调试参数回退标题页")
+	_check(inst._parse_debug_args(PackedStringArray([]))["level"] == 0, "无调试参数正常启动")
+	_check(inst._parse_debug_args(PackedStringArray(["--board=3"]))["board"] == 3, "调试参数 --board=3")
+	_check(inst._parse_debug_args(PackedStringArray(["--debug"]))["debug"] == true, "调试参数 --debug")
+	var dbg_mix: Dictionary = inst._parse_debug_args(PackedStringArray(["--level", "5", "--board", "2", "--debug"]))
+	_check(int(dbg_mix["level"]) == 5 and int(dbg_mix["board"]) == 2 and bool(dbg_mix["debug"]),
+		"调试参数组合 --level 5 --board 2 --debug")
+	_check(int(inst._parse_debug_args(PackedStringArray(["--debug", "--level=7"]))["level"]) == 7,
+		"--debug 不吞掉后续参数的值")
+	# --debug 行为：报错不扣生命、提示不消耗
+	inst._debug = true
+	inst.start_level(0)
+	var lives_dbg: int = inst._lives
+	inst._error_in_stroke = false
+	inst._register_error(0)
+	_check(inst._lives == lives_dbg, "调试模式报错不扣生命")
+	inst._error_in_stroke = false
+	inst.do_hint()
+	_check(inst._hints_used == 0, "调试模式提示不消耗")
+	inst._debug = false
+	inst._error_in_stroke = false
+	inst.exit_level()
+	_check(inst._at_title, "调试测试后回到标题页")
 	_check(String(inst._hud._btns["title_start"]["text"]) == "第 1 关",
 		"开始按钮文字为第 1 关")
 	_check(not inst._hud._btns.has("levels") and not inst._hud._btns.has("menu"),
@@ -463,6 +599,29 @@ func _verify_main_scene() -> void:
 	inst._pointer_move(next_pos)
 	inst._pointer(next_pos, false)
 	_check(int(inst._board.num_at[next_cell]) == 2, "倍数关拖拽落子仍按内部编号 2")
+	# 特殊关 × 钥匙锁 × 撤销 × 提示组合：第 5 关等差规则下全流程
+	inst._level_no = 5
+	inst.start_level(0)
+	var cell_pos := func(c: int) -> Vector2:
+		return inst._view.get_global_transform_with_canvas() * inst._view.cell_center(c)
+	var solc: Array = inst._pack["levels"][0]["solution"]
+	var lock_cell2: int = inst._board.lock
+	var lock_num2: int = int(solc[lock_cell2])
+	inst._pointer(cell_pos.call(solc.find(1)), true)
+	for k in range(2, lock_num2 + 1):
+		inst._pointer_move(cell_pos.call(solc.find(k)))
+	inst._pointer(cell_pos.call(solc.find(lock_num2)), false)
+	_check(int(inst._board.collected_keys()) == 3, "等差关拖拽收齐 3 把钥匙，实际 %d" % int(inst._board.collected_keys()))
+	_check(inst._board.unlocked(), "等差关集齐钥匙后解锁")
+	_check(int(inst._board.num_at[lock_cell2]) == lock_num2, "等差关锁格已按解填入")
+	inst.do_undo()
+	_check(int(inst._board.num_at[lock_cell2]) == 0, "撤销整笔后锁格清空")
+	_check(int(inst._board.collected_keys()) == 3, "撤销后钥匙保持已收集（宽容语义）")
+	_check(inst._board.unlocked() and inst._board.can_place(lock_num2, lock_cell2) != Board.REJECT_LOCKED,
+		"撤销后锁不重新锁死")
+	inst.do_hint()
+	_check(String(inst._hud.toast_text).begins_with("提示：3 "),
+		"等差关提示按显示编号报数（内部 2 → 显示 3），实际 %s" % inst._hud.toast_text)
 	inst._level_no = 1
 	inst.start_level(0)
 	_check(inst._rule.is_empty() and inst._view.display_rule.is_empty()
@@ -517,6 +676,10 @@ func _verify_main_scene() -> void:
 		var probe: Dictionary = Generator.count_solutions(
 			Board.build_grid(10, 10)["nb"], 100, gen_lv["clues"], 2, 400000)
 		_check(int(probe["count"]) == 1, "生成关卡唯一解，实际解数 %d" % int(probe["count"]))
+		_check(int(probe["backtracks"]) >= 0 and int(probe["max_branching"]) >= 1,
+			"求解统计就位：backtracks=%d max_branching=%d" % [int(probe["backtracks"]), int(probe["max_branching"])])
+		_check(int(probe["max_depth"]) == 100,
+			"唯一解全搜索必达最深数字 100，实际 %d" % int(probe["max_depth"]))
 	# 空预生成池：后台线程也能自行产出并校验
 	var empty_pool = LevelPool.new()
 	empty_pool.setup(10, 10, 60, [])
@@ -532,3 +695,30 @@ func _verify_main_scene() -> void:
 	p.set_sound_on(orig_sound)
 	p.set_vibration_on(orig_vibration)
 	inst.queue_free()
+
+
+## 池压测：165 关预生成池连续取 100 张，应全部命中 backlog、无需后台线程。
+func _verify_pool_stress() -> void:
+	var f := FileAccess.open("res://data/levels-pool.json", FileAccess.READ)
+	_check(f != null, "压测：levels-pool.json 可打开")
+	if f == null:
+		return
+	var raw: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	var pack: Dictionary = Levels.parse_level_pack(raw)
+	_check(not pack.is_empty(), "压测：池数据解析通过")
+	if pack.is_empty():
+		return
+	var pool = LevelPool.new()
+	pool.setup(int(pack["w"]), int(pack["h"]), 60, pack["levels"])
+	_check(pool.count() == 5, "压测：开局池满 5 张")
+	var ok: bool = true
+	for i in range(100):
+		var lv: Dictionary = pool.take()
+		if lv.is_empty():
+			ok = false
+			break
+	_check(ok, "压测：连续取 100 张全部命中")
+	_check(int(pool.generated_count()) == 0, "压测：100 张全来自预生成池，未启动后台线程")
+	_check(pool.count() == 5, "压测：取牌过程池始终保持 5 张")
+	pool.stop()

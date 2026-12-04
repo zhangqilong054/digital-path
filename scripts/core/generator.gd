@@ -64,8 +64,11 @@ static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rn
 
 # ---------- 解数计数（最多数到 limit） ----------
 
-## 返回 { "count": 解数, "nodes": 搜索节点数, "exhausted": 预算是否耗尽 }
+## 返回 { "count": 解数, "nodes": 搜索节点数, "exhausted": 预算是否耗尽,
+##         "backtracks": 失败分支数, "max_depth": 最深搜索数字, "max_branching": 单节点最大候选数 }
 ## 预算耗尽时 count 不可信，调用方应按「不唯一」保守处理。
+## 附加统计是轻量难度模型的原料（与 tools/gen-levels.mjs 的求解统计同口径）；
+## 运行时 difficulty 仍保持普通档 1，不做运行时打标（与审查建议一致）。
 static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET) -> Dictionary:
 	var num_of: Array = []
 	num_of.resize(n)
@@ -78,14 +81,17 @@ static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, b
 		if v <= 0:
 			continue
 		if cell_of[v] != -1:
-			return {"count": 0, "nodes": 0, "exhausted": false}
+			return {"count": 0, "nodes": 0, "exhausted": false,
+				"backtracks": 0, "max_depth": 0, "max_branching": 0}
 		cell_of[v] = c
 		num_of[c] = v
-	var state: Array = [0, 0, false]  # count, nodes, exhausted
+	var state: Array = [0, 0, false, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching
 	_solve(2, n, nb, num_of, cell_of, limit, state, budget)
-	return {"count": state[0], "nodes": state[1], "exhausted": state[2]}
+	return {"count": state[0], "nodes": state[1], "exhausted": state[2],
+		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5]}
 
 
+## 返回 true 表示「停止搜索」（达到 limit / 预算耗尽 / 提前截断），false 表示继续。
 static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int) -> bool:
 	if state[0] >= limit:
 		return true
@@ -96,6 +102,8 @@ static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, lim
 		state[0] += 1
 		return state[0] >= limit
 	state[1] += 1
+	if k > int(state[4]):
+		state[4] = k
 	var prev: int = cell_of[k - 1]
 	if prev == -1:
 		return false
@@ -104,13 +112,20 @@ static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, lim
 		if not (fixed in nb[prev]):
 			return false
 		return _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget)
+	var placed: int = 0
 	for nx in nb[prev]:
 		if num_of[nx] != 0:
 			continue
 		cell_of[k] = nx
 		num_of[nx] = k
+		placed += 1
+		if placed > int(state[5]):
+			state[5] = placed
+		var before: int = int(state[0])
 		if _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget):
 			return true
+		if int(state[0]) == before:
+			state[3] += 1  # 子树没找到解：记一次失败分支
 		cell_of[k] = -1
 		num_of[nx] = 0
 	return false

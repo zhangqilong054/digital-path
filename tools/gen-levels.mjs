@@ -31,7 +31,7 @@
 
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OUT = resolve(HERE, '../assets/resources/data/levels.json');
@@ -275,6 +275,10 @@ function makeEngine(grid, clueAt) {
  * 解数计数（到 limit 即停）。
  * nodes 只统计「非线索格的尝试次数」——完全被迫的题里它恰好等于空格数，
  * 越大说明越需要试错，可作为难度辅助指标。
+ * 附加统计（轻量难度模型 / 未来评价器的原料）：
+ *   backtracks    失败分支数（子树没找到解就回退的次数）
+ *   maxDepth      搜索达到的最深数字 k
+ *   maxBranching  单个节点最多同时尝试的候选数
  */
 function countSolutions(grid, clueAt, limit = 2, nodeBudget = 300000) {
   const { N, nb } = grid;
@@ -284,6 +288,9 @@ function countSolutions(grid, clueAt, limit = 2, nodeBudget = 300000) {
   let nodes = 0;
   let solution = null;
   let stop = false;
+  let backtracks = 0;
+  let maxDepth = 0;
+  let maxBranching = 0;
 
   const all = [];
   for (let c = 0; c < N; c++) all.push(c);
@@ -291,32 +298,42 @@ function countSolutions(grid, clueAt, limit = 2, nodeBudget = 300000) {
   function dfs(k) {
     // 线索数字已占位：用循环跳过，避免为每个线索多压一层递归栈
     while (k <= N && cellOf[k] >= 0) k++;
-    if (stop) return;
+    if (stop) return true;
     if (k > N) {
       count++;
       if (solution === null) solution = Array.from(eng.numOf);
       if (count >= limit) stop = true;
-      return;
+      return true;
     }
     if (++nodes > nodeBudget) {
       stop = true;
-      return;
+      return true;
     }
+    if (k > maxDepth) maxDepth = k;
     // cellOf[k] < 0 时 clueCell[k] 必然也 < 0，无需再判断
     const cands = k === 1 ? all : nb[cellOf[k - 1]];
+    let placed = 0;
 
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i];
       if (!eng.feasible(k, c)) continue;
       eng.place(k, c);
-      if (eng.connectedAfter(c, k)) dfs(k + 1);
+      placed++;
+      if (placed > maxBranching) maxBranching = placed;
+      const found = eng.connectedAfter(c, k) ? dfs(k + 1) : false;
       eng.unplace(k, c);
-      if (stop) return;
+      if (!found) backtracks++;
+      if (stop) return true;
     }
+    return false;
   }
 
   dfs(1);
-  return { count, nodes, solution, hitBudget: stop && count < limit };
+  return {
+    count, nodes, solution,
+    hitBudget: stop && count < limit,
+    backtracks, maxDepth, maxBranching,
+  };
 }
 
 /* --------------------------------------------------------------- 3) 挖空 */
@@ -507,6 +524,7 @@ function parseArgs(argv) {
     hard: 13,
     outPath: DEFAULT_OUT,
     validate: null,
+    relabel: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -520,9 +538,10 @@ function parseArgs(argv) {
     else if (a === '--hard') out.hard = Number(next());
     else if (a === '--out') out.outPath = resolve(process.cwd(), next());
     else if (a === '--validate') out.validate = resolve(process.cwd(), next());
+    else if (a === '--relabel') out.relabel = resolve(process.cwd(), next());
     else if (a === '--help' || a === '-h') {
       console.log(
-        'node tools/gen-levels.mjs [--w 6] [--h 6] [--seed N] [--per 8] [--easy 20] [--medium 16] [--hard 13] [--out path] [--validate path]'
+        'node tools/gen-levels.mjs [--w 6] [--h 6] [--seed N] [--per 8] [--easy 20] [--medium 16] [--hard 13] [--out path] [--validate path] [--relabel path]'
       );
       process.exit(0);
     } else {
@@ -533,28 +552,32 @@ function parseArgs(argv) {
   return out;
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
-  if (args.validate) {
-    process.exit(validate(args.validate) ? 0 : 1);
-  }
+/* ------------------------------------------------------------ 难度模型 */
 
+/**
+ * 轻量难度模型：按试错系数（求解节点数 / 空格数）划分 1-3 档。
+ * gf ≈ 1 表示几乎全靠推断（顺），越大说明被迫试错越多（虐）。
+ *
+ * 阈值 6 / 12 来自对现有 189 关（6×6 静态 + 10×10 池）guessFactor 分布的实测：
+ * 组合 p33 ≈ 5.4、p67 ≈ 10.9，取整后新分布 71/62/56，接近均分。
+ * 注意：实测显示旧「按线索数分档」的标签与 gf 几乎零相关（9 个旧->新组合均匀分布），
+ * 正是审查指出的「难度模型过度依赖线索数量」的数据证据。
+ */
+function difficultyOf(guessFactor) {
+  if (guessFactor < 6) return 1;
+  if (guessFactor < 12) return 2;
+  return 3;
+}
+
+/* ------------------------------------------------------- 生成（可复用） */
+
+/**
+ * 按参数生成一批关卡（不写文件、不打印报告）。
+ * 返回 { grid, data, levels, minimalClues, stats, ms }，供主流程与统计脚本复用。
+ */
+function generateLevels(args) {
   const grid = buildGrid(args.w, args.h);
   const { N } = grid;
-  if (N > 100) {
-    console.error(`棋盘过大（${N} 格），生成器上限为 10×10（100 格）。`);
-    process.exit(2);
-  }
-  // 10×10 的稀疏线索求解成本极高（40 线索跑 4 分钟仍出不来），
-  // 这里按格数给出线索下限：低于该值直接提示，避免卡死。
-  const clueFloor = N >= 100 ? 60 : 0;
-  for (const [key, t] of [['easy', args.easy], ['medium', args.medium], ['hard', args.hard]]) {
-    if (t < clueFloor) {
-      console.error(`${key} 线索数 ${t} 偏低，${N} 格棋盘至少给 ${clueFloor}（求解器预算限制）。`);
-      process.exit(2);
-    }
-  }
-
   const tiers = [
     { key: 'easy', label: '易', clues: args.easy },
     { key: 'medium', label: '中', clues: args.medium },
@@ -610,6 +633,9 @@ function main() {
         clues: clueCount,
         minimal,
         guessFactor: probe.nodes / Math.max(1, N - clueCount),
+        backtracks: probe.backtracks,
+        maxDepth: probe.maxDepth,
+        maxBranching: probe.maxBranching,
       });
     }
 
@@ -626,12 +652,12 @@ function main() {
       for (let k = 1; k <= N; k++) sol[m.path[k - 1]] = k;
       levels.push({
         id: `np-${args.w}x${args.h}-${tier.key[0]}${String(levels.length - idx + 1).padStart(2, '0')}`,
-        difficulty: t + 1,
+        difficulty: difficultyOf(m.guessFactor),
         clues: Array.from(m.clueAt),
         solution: sol,
       });
     }
-    stats.push({ tier, picked });
+    stats.push({ tier, picked, attempts, fail });
   }
 
   const data = {
@@ -642,28 +668,110 @@ function main() {
     levels,
   };
 
-  mkdirSync(dirname(args.outPath), { recursive: true });
-  writeFileSync(args.outPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  return { grid, data, levels, minimalClues, stats, ms: Date.now() - t0 };
+}
+
+/* ------------------------------------------------------- difficulty 重标 */
+
+/**
+ * 对已有关卡文件按试错系数重算 difficulty（不改动题面本身）。
+ * 重算前逐关完整重证唯一性，解数异常的关保留原值并报错。
+ */
+function relabel(file) {
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  const grid = buildGrid(data.grid.w, data.grid.h);
+  const { N } = grid;
+  let changed = 0;
+  let skipped = 0;
+  const dist = { 1: 0, 2: 0, 3: 0 };
+
+  for (const lv of data.levels) {
+    const cl = Int32Array.from(lv.clues);
+    const r = countSolutions(grid, cl, 2, 500000);
+    if (r.hitBudget || r.count !== 1) {
+      console.error(`✗ ${lv.id}: 解数异常（${r.count}${r.hitBudget ? '，超预算' : ''}），保留原 difficulty ${lv.difficulty}`);
+      skipped++;
+      dist[lv.difficulty] = (dist[lv.difficulty] || 0) + 1;
+      continue;
+    }
+    const blanks = N - clueCountOf(cl);
+    const d = difficultyOf(r.nodes / Math.max(1, blanks));
+    if (d !== lv.difficulty) changed++;
+    lv.difficulty = d;
+    dist[d]++;
+  }
+
+  writeFileSync(file, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  console.log(`已重标 ${file}：变化 ${changed}/${data.levels.length}，跳过 ${skipped}，新分布 ${JSON.stringify(dist)}`);
+}
+
+/* -------------------------------------------------------------------- 主 */
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.validate) {
+    process.exit(validate(args.validate) ? 0 : 1);
+  }
+  if (args.relabel) {
+    relabel(args.relabel);
+    return;
+  }
+
+  const N = args.w * args.h;
+  if (N > 100) {
+    console.error(`棋盘过大（${N} 格），生成器上限为 10×10（100 格）。`);
+    process.exit(2);
+  }
+  // 10×10 的稀疏线索求解成本极高（40 线索跑 4 分钟仍出不来），
+  // 这里按格数给出线索下限：低于该值直接提示，避免卡死。
+  const clueFloor = N >= 100 ? 60 : 0;
+  for (const [key, t] of [['easy', args.easy], ['medium', args.medium], ['hard', args.hard]]) {
+    if (t < clueFloor) {
+      console.error(`${key} 线索数 ${t} 偏低，${N} 格棋盘至少给 ${clueFloor}（求解器预算限制）。`);
+      process.exit(2);
+    }
+  }
+
+  const res = generateLevels(args);
+
+  if (args.outPath) {
+    mkdirSync(dirname(args.outPath), { recursive: true });
+    writeFileSync(args.outPath, JSON.stringify(res.data, null, 2) + '\n', 'utf8');
+  }
 
   /* ---- 报告 ---- */
-  const dt = Date.now() - t0;
-  console.log(`\n棋盘 ${args.w}×${args.h}（${N} 格），共 ${levels.length} 关，用时 ${dt} ms`);
-  console.log(`局部极小线索数（挖到底时）：最少 ${Math.min(...minimalClues)}，中位 ${median(minimalClues)}，最多 ${Math.max(...minimalClues)}`);
+  const levels = res.levels;
+  console.log(`\n棋盘 ${args.w}×${args.h}（${N} 格），共 ${levels.length} 关，用时 ${res.ms} ms`);
+  console.log(`局部极小线索数（挖到底时）：最少 ${Math.min(...res.minimalClues)}，中位 ${median(res.minimalClues)}，最多 ${Math.max(...res.minimalClues)}`);
 
-  for (const s of stats) {
+  for (const s of res.stats) {
     const g = s.picked.map((m) => m.guessFactor);
+    const dd = { 1: 0, 2: 0, 3: 0 };
+    for (const m of s.picked) dd[difficultyOf(m.guessFactor)]++;
     console.log(
-      `  难度「${s.tier.label}」：${s.picked.length} 关，线索 ${s.tier.clues}（实际 ${s.picked[0] ? s.picked[0].clues : 0}），试错系数中位 ${median(g).toFixed(2)}`
+      `  难度「${s.tier.label}」：${s.picked.length}/${s.attempts} 关，线索 ${s.tier.clues}，试错系数中位 ${median(g).toFixed(2)}，difficulty 分布 ${JSON.stringify(dd)}`
     );
   }
 
   const samples = [levels[0], levels[Math.floor(levels.length / 2)], levels[levels.length - 1]].filter(Boolean);
   for (const lv of samples) {
     console.log(`\n${lv.id}  难度 ${lv.difficulty}  线索 ${lv.clues.filter((v) => v).length}`);
-    console.log(renderAscii(grid, Int32Array.from(lv.clues)));
+    console.log(renderAscii(res.grid, Int32Array.from(lv.clues)));
   }
 
-  console.log(`\n已写入 ${args.outPath}`);
+  if (args.outPath) {
+    console.log(`\n已写入 ${args.outPath}`);
+  }
 }
 
-main();
+// 直接运行才进主流程；被 import 时只导出函数（供统计脚本复用）
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}
+
+export {
+  mulberry32, shuffle, buildGrid, chebOf, randomPath,
+  makeEngine, countSolutions, carve, densify,
+  renderAscii, median, clueCountOf, validate, parseArgs,
+  difficultyOf, generateLevels, relabel,
+};

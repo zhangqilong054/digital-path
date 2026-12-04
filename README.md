@@ -16,7 +16,10 @@ Godot 4 实现，界面全部代码自绘，关卡由程序生成并校验唯一
 - **操作**：按住已填数字拖动连线；轻点已填的非线索数字可擦除；底部按钮提供撤销、重开、提示。
 - **错误**：落错一个数字扣 1 颗心，扣完 3 颗本局失败。
 - **提示**：每局 3 次，自动补上当前位置的正确数字。
-- **钥匙与锁**：棋盘上散落 3 把钥匙和 1 个锁格，集齐钥匙才能填入锁格。
+- **钥匙与锁**：棋盘上散落 3 把钥匙和 1 个锁格，集齐钥匙才能填入锁格。钥匙收集后即使撤销落子也保持已收集（宽容设计，不会重新锁死）。
+- **特殊关**：第 5 的倍数关启用特殊编号规则，玩法逻辑不变（内部仍按 1~100 连线），只有显示编号做映射：
+  - 第 5/15/25… 关：**等差数列**，相邻显示数字差固定（步长按 2→3→5 轮换），如第 5 关显示 1→3→5→…→199；
+  - 第 10/20/30… 关：**倍数关**，显示编号为底数的倍数（底数按 2→3 轮换），如第 10 关连 2 的倍数 2→4→…→200。
 - **星级**：按用时、提示次数、错误次数评 3★ / 2★ / 1★，目标时间随难度为 150s / 240s / 330s。
 - **计时**：空盘不计时，第一次落子、连线或擦除后才开始。
 
@@ -28,7 +31,17 @@ Godot 4 实现，界面全部代码自绘，关卡由程序生成并校验唯一
 # 编辑器：导入 project.godot 后按 F5
 # 或命令行直接运行
 godot --path .
+
+# 调试：跳过标题页直接进第 N 关（特殊规则按关卡号生效，棋盘内容用静态首关）
+godot --path . -- --level=5
+godot --path . -- --level=10
+
+# 调试：指定静态包第 N 关的棋盘内容；--debug 生命与提示不消耗
+godot --path . -- --board=3
+godot --path . -- --level=10 --board=2 --debug
 ```
+
+`--` 之后的参数才传给游戏本体。`--level` 只控制显示关卡号与特殊规则，`--board`（1 起）选择静态包第 N 关的棋盘内容；两者可自由组合，不带参数则正常进标题页。
 
 ## 关卡从哪来
 
@@ -59,10 +72,10 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 
 ```
 [verify] digital-path 核心逻辑回归开始
-[verify] 共 3169 项断言，失败 0 项
+[verify] 共 3394 项断言，失败 0 项
 ```
 
-回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、5 张池的取补平衡、生成器产出合法性、长文本截断与面板排版。
+回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 ## 离线关卡生成器
 
@@ -75,6 +88,18 @@ node tools/gen-levels.mjs --validate data/levels.json
 # 生成预生成池
 node tools/gen-levels.mjs --w 10 --h 10 --per 55 --easy 60 --medium 60 --hard 60 \
   --seed 20261204 --out data/levels-pool.json
+
+# 对已有关卡文件按试错系数重算 difficulty（不改题面；重算前逐关重证唯一性）
+node tools/gen-levels.mjs --relabel data/levels-pool.json
+```
+
+**难度模型**：`difficulty` 按试错系数（求解节点数 / 空格数）划分，gf < 6 → 1，< 12 → 2，其余 → 3（阈值来自现有 189 关实测分位校准）。实测显示旧「按线索数分档」的标签与试错系数几乎零相关；`data/` 下现有文件仍保留线索数分档标签，可用 `--relabel` 切换到试错系数标签（会改变三星目标时间，需实测体感后再决定）。
+
+`tools/stats-levels.mjs` 做多种子批量生成统计（成功率、失败原因、difficulty 分布、试错系数中位），用于观察生成器表现：
+
+```bash
+node tools/stats-levels.mjs --seeds 10 --per 8            # 6×6 默认参数
+node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 55
 ```
 
 `tools/gen-levels-cpsat.py` 是 OR-Tools CP-SAT 版，低线索密度下比手写 DFS 更稳（超时一律保守保留线索），需要额外装 `ortools`；产出格式与 `levels.json` 一致，可用上面的 `--validate` 交叉校验。
@@ -87,7 +112,8 @@ node tools/gen-levels.mjs --w 10 --h 10 --per 55 --easy 60 --medium 60 --hard 60
 | `scripts/core/board.gd` | 棋盘状态机：落子/擦除/连线/撤销/冲突/星级 |
 | `scripts/core/generator.gd` | GDScript 关卡生成器（mjs 算法移植） |
 | `scripts/core/level_pool.gd` | 5 张棋盘池 + 后台线程生成 |
-| `scripts/core/levels.gd` | 关卡包结构校验 |
+| `scripts/core/levels.gd` | 关卡包校验：结构、严格整数类型、解路径连续性、钥匙锁序 |
+| `scripts/core/sequence_rule.gd` | 特殊关编号映射层（等差 / 倍数，纯显示层） |
 | `scripts/core/layout.gd` | 纯函数布局计算，供 HUD 与回归共用 |
 | `scripts/ui/hud.gd` | 全自绘 HUD：标题页 / 设置 / 结算 / 命中测试 |
 | `scripts/ui/board_view.gd` | 棋盘绘制：格子、数字、连线、动效 |
@@ -96,6 +122,7 @@ node tools/gen-levels.mjs --w 10 --h 10 --per 55 --easy 60 --medium 60 --hard 60
 | `data/levels.json` | 静态 24 关（48~56 线索） |
 | `data/levels-pool.json` | 预生成 165 关（60 线索） |
 | `tools/verify_core.gd` | headless 回归脚本 |
+| `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
 | `docs/design.md` | 设计文档：坐标换算、布局参数、实现差异 |
 
 ## 设计要点
