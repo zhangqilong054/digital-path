@@ -127,10 +127,10 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 - 配置里只放**被读取**的字段：`solver` / `normalization` / `weights` / `thresholds`（其余为元数据）。
   配置缺失 / 版本不符时 `evaluate()` 返回空、由调用方兜底，不再用兜底归一化硬算出「人人同档」的假标签。
 
-实现入口：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`、
+实现入口：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`（实现拆在 `tools/lib/{grid,solver,logic,model}.mjs`）、
 Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tools/difficulty_golden.json`
 固定 Node 特征（含 2 条口径边界样本：紧预算 censored 判定、缺线索 1 时的搜索起点），
-`verify_difficulty.gd` 与 `verify_parity.py` 做三方一致性断言。
+`tools/tests/verify_difficulty.gd` 与 `verify_parity.py` 做三方一致性断言。
 
 运行时生成的关卡现在会真实打标（不再是恒为 1），并通过可选 `target_difficulty` 做多候选选择。
 `data/levels.json`（1/8/15）与 `data/levels-pool.json`（29/36/100）已于 2026-12-05 按 `difficulty-v1` 原地重标。
@@ -146,7 +146,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 报错 / 提示 / 进度条线段 / 信息条文案同步用显示值。调试参数见 §5。
 
 ### 3.10 调试参数
-`--` 之后传给游戏本体：`--level N` 指定关卡号（特殊规则按号生效）、`--board N` 指定静态包第 N 关棋盘内容（1 起）、
+`--` 之后传给游戏本体（解析在 `scripts/cli_args.gd`）：`--level N` 指定关卡号（特殊规则按号生效）、`--board N` 指定静态包第 N 关棋盘内容（1 起）、
 `--debug` 生命与提示不消耗（报错表现保留）。支持 `--x V` 与 `--x=V` 两种写法，可自由组合，不带参数正常进标题页。
 
 ---

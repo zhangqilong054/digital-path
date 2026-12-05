@@ -13,7 +13,6 @@ const LIFE_ERROR_DUR := 0.75
 
 var _layout: Dictionary
 var _cb: Dictionary = {}
-var _show_sound: bool = true
 
 var title: String = "第 1 关"
 var timer_text: String = "0.0s"
@@ -71,10 +70,9 @@ var _life_error_index: int = -1
 var _life_error_t: float = 0.0
 
 
-func setup(l: Dictionary, callbacks: Dictionary, show_sound: bool = true) -> void:
+func setup(l: Dictionary, callbacks: Dictionary) -> void:
 	_layout = l
 	_cb = callbacks
-	_show_sound = show_sound
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists(TEX_HEART):
 		_tex_heart = load(TEX_HEART)

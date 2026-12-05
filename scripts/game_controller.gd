@@ -114,7 +114,7 @@ func _ready() -> void:
 		"toggle_music": Callable(self, "toggle_music"),
 		"toggle_sound": Callable(self, "toggle_sound"),
 		"toggle_vibration": Callable(self, "toggle_vibration"),
-	}, true)
+	})
 	_sync_settings()
 
 	_load_levels()
