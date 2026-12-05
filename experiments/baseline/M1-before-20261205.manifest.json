@@ -1,0 +1,18 @@
+{
+  "config_hash": "c7b2eeddb8da8a8c7c9940f6ffa9ffdf532a717c67bd99d350a936f736d8bf4d",
+  "created_at": "2026-12-05T02:45:54",
+  "experiment_id": "baseline_001",
+  "generator": "gdscript",
+  "git_commit": "dd581ceeca6e02c8e3aab71d620f46d1118c8e2f",
+  "godot_version": "4.7.2-stable (official)",
+  "grid": [
+    10,
+    10
+  ],
+  "instrumented": false,
+  "sample_count": 300,
+  "schema_version": 1,
+  "seed_start": 100000,
+  "seed_step": 1,
+  "target_clues": 60
+}

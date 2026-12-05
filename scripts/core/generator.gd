@@ -69,7 +69,7 @@ static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rn
 ## 预算耗尽时 count 不可信，调用方应按「不唯一」保守处理。
 ## 附加统计是轻量难度模型的原料（与 tools/gen-levels.mjs 的求解统计同口径）；
 ## 运行时 difficulty 仍保持普通档 1，不做运行时打标（与审查建议一致）。
-static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET) -> Dictionary:
+static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET, stats: Dictionary = {}) -> Dictionary:
 	var num_of: Array = []
 	num_of.resize(n)
 	num_of.fill(0)
@@ -81,14 +81,30 @@ static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, b
 		if v <= 0:
 			continue
 		if cell_of[v] != -1:
-			return {"count": 0, "nodes": 0, "exhausted": false,
-				"backtracks": 0, "max_depth": 0, "max_branching": 0}
+			var bad: Dictionary = {"count": 0, "nodes": 0, "exhausted": false,
+				"backtracks": 0, "max_depth": 0, "max_branching": 0, "trial_nodes": 0}
+			_note_solve(stats, bad)
+			return bad
 		cell_of[v] = c
 		num_of[c] = v
-	var state: Array = [0, 0, false, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching
+	var state: Array = [0, 0, false, 0, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes
 	_solve(2, n, nb, num_of, cell_of, limit, state, budget)
-	return {"count": state[0], "nodes": state[1], "exhausted": state[2],
-		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5]}
+	var res: Dictionary = {"count": state[0], "nodes": state[1], "exhausted": state[2],
+		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5],
+		"trial_nodes": state[6]}
+	_note_solve(stats, res)
+	return res
+
+
+## 实验统计专用：不消耗随机数，也不改变求解流程。
+## trial_nodes 与 tools/gen-levels.mjs 的 nodes 同口径（只数非线索格的尝试），
+## 因此 gf = trial_nodes / 空格数 才与 README 的难度阈值可比。
+static func _note_solve(stats: Dictionary, res: Dictionary) -> void:
+	if stats.is_empty():
+		return
+	stats["solver_calls"] = int(stats.get("solver_calls", 0)) + 1
+	stats["solver_nodes_total"] = int(stats.get("solver_nodes_total", 0)) + int(res["nodes"])
+
 
 
 ## 返回 true 表示「停止搜索」（达到 limit / 预算耗尽 / 提前截断），false 表示继续。
@@ -112,6 +128,7 @@ static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, lim
 		if not (fixed in nb[prev]):
 			return false
 		return _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget)
+	state[6] += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
 	var placed: int = 0
 	for nx in nb[prev]:
 		if num_of[nx] != 0:
@@ -172,7 +189,7 @@ static func _clue_count(clues: Array) -> int:
 # ---------- 挖空 / 补线索 ----------
 
 ## 从「全线索」开始挖空，挖掉后仍唯一才保留；挖到 floor 条即停。
-static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int) -> Array:
+static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int, stats: Dictionary = {}) -> Array:
 	var clues: Array = []
 	clues.resize(n)
 	clues.fill(0)
@@ -193,7 +210,7 @@ static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, fl
 				return clues
 			var saved: int = int(clues[c])
 			clues[c] = 0
-			var res: Dictionary = count_solutions(nb, n, clues, 2, budget)
+			var res: Dictionary = count_solutions(nb, n, clues, 2, budget, stats)
 			if int(res["count"]) == 1 and not bool(res["exhausted"]):
 				changed = true
 			else:
@@ -245,32 +262,40 @@ static func densify(w: int, n: int, clues: Array, path: Array, target: int, rng:
 # ---------- 对外入口 ----------
 
 ## 生成一关并校验唯一解；失败返回空字典。
-static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator) -> Dictionary:
+static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator, stats: Dictionary = {}) -> Dictionary:
+	var t0: int = Time.get_ticks_usec()
 	var grid: Dictionary = Board.build_grid(w, h)
 	var nb: Array = grid["nb"]
 	var n: int = int(grid["n"])
 	var floor_clues: int = maxi(2, clues_target - 4)
 	var reason: String = "unknown"
 	for _attempt in range(MAX_LEVEL_ATTEMPTS):
+		stats["attempts"] = int(stats.get("attempts", 0)) + 1
 		var path: Array = random_path(nb, n, rng)
 		if path.is_empty():
 			reason = "path_budget"
+			_bump(stats, "path_failures")
 			continue
-		var clues: Array = carve(nb, n, path, rng, floor_clues, SOLVE_BUDGET)
+		var clues: Array = carve(nb, n, path, rng, floor_clues, SOLVE_BUDGET, stats)
 		if _clue_count(clues) > clues_target:
 			reason = "carve_too_dead"
+			_bump(stats, "carve_failures")
 			continue  # 这条路径太死，挖不到目标密度
 		densify(w, n, clues, path, clues_target, rng)
 		# 最终校验：limit=2 完整重证唯一性；超预算视为未证明，保守丢弃
-		var probe: Dictionary = count_solutions(nb, n, clues, 2, SOLVE_BUDGET)
+		var probe: Dictionary = count_solutions(nb, n, clues, 2, SOLVE_BUDGET, stats)
+		stats["final_probe"] = probe.duplicate()
 		if int(probe["count"]) != 1 or bool(probe["exhausted"]):
 			reason = "uniqueness_%s" % ("budget" if bool(probe["exhausted"]) else "multi")
+			_bump(stats, "budget_failures" if bool(probe["exhausted"]) else "uniqueness_failures")
 			continue
 		var solution: Array = []
 		solution.resize(n)
 		solution.fill(0)
 		for k in range(path.size()):
 			solution[int(path[k])] = k + 1
+		stats["failure_reason"] = "success"
+		stats["generation_time_us"] = Time.get_ticks_usec() - t0
 		return {
 			"id": "gen-%dx%d-%d" % [w, h, Time.get_ticks_usec()],
 			"difficulty": 1,
@@ -279,5 +304,37 @@ static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberG
 		}
 	push_warning("generate_level %dx%d target=%d 全部 %d 次尝试失败，最后原因: %s"
 		% [w, h, clues_target, MAX_LEVEL_ATTEMPTS, reason])
+	stats["failure_reason"] = reason
+	stats["generation_time_us"] = Time.get_ticks_usec() - t0
 	return {}
+
+
+static func _bump(stats: Dictionary, key: String) -> void:
+	if stats.is_empty():
+		return
+	stats[key] = int(stats.get(key, 0)) + 1
+
+
+## 实验专用接口：复用同一生成流程，只额外累计不消耗 RNG 的统计。
+static func generate_level_experimental(w: int, h: int, clues_target: int, rng: RandomNumberGenerator) -> Dictionary:
+	var stats: Dictionary = {}
+	var level: Dictionary = generate_level(w, h, clues_target, rng, stats)
+	var probe: Dictionary = stats.get("final_probe", {})
+	var metrics: Dictionary = {
+		"attempts": int(stats.get("attempts", 0)),
+		"path_failures": int(stats.get("path_failures", 0)),
+		"carve_failures": int(stats.get("carve_failures", 0)),
+		"uniqueness_failures": int(stats.get("uniqueness_failures", 0)),
+		"budget_failures": int(stats.get("budget_failures", 0)),
+		"solver_calls": int(stats.get("solver_calls", 0)),
+		"solver_nodes_total": int(stats.get("solver_nodes_total", 0)),
+		"solver_nodes_final": int(probe.get("nodes", 0)),
+		"trial_nodes_final": int(probe.get("trial_nodes", 0)),
+		"backtracks_final": int(probe.get("backtracks", 0)),
+		"max_depth_final": int(probe.get("max_depth", 0)),
+		"max_branching_final": int(probe.get("max_branching", 0)),
+		"generation_time_us": int(stats.get("generation_time_us", 0)),
+		"failure_reason": String(stats.get("failure_reason", "unknown")),
+	}
+	return {"level": level, "metrics": metrics}
 

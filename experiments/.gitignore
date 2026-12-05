@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+
+# 冒烟测试临时产物（正式实验数据见 baseline/M1-*.jsonl）
+config/smoke.json
+baseline/smoke*.jsonl
+baseline/smoke*.manifest.json
+analysis/smoke-out/
+analysis/smoke-after-out/
+reports/smoke-report.html

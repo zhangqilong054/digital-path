@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "before_count": 300,
+  "after_count": 300,
+  "missing_seeds": [],
+  "extra_seeds": [],
+  "mismatch_count": 0,
+  "mismatches": [],
+  "compare_fields": [
+    "status",
+    "clues",
+    "solution",
+    "keys",
+    "lock",
+    "difficulty",
+    "solution_count",
+    "solver_exhausted",
+    "solver_nodes_final",
+    "backtracks_final",
+    "max_depth_final",
+    "max_branching_final"
+  ],
+  "before_file": "E:\\app\\games\\digital-path\\experiments\\baseline\\M1-before-20261205.jsonl",
+  "after_file": "E:\\app\\games\\digital-path\\experiments\\baseline\\M1-after-20261205.jsonl"
+}
