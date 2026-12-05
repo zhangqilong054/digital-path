@@ -357,7 +357,7 @@ func _process(delta: float) -> void:
 			finish_left -= 1
 			dirty = true
 			_rebuild_buttons()
-			if finish_left < 0:
+			if finish_left <= 0:
 				var cb: Callable = _finish_next
 				hide_finish()
 				if cb.is_valid():
