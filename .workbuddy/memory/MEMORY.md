@@ -17,12 +17,15 @@ Godot 4.7.2 数字连线解谜（1~100 顺序连线，10×10）。全 GDScript�
   音量/淡入淡出），`platform.gd` 只管网关设置持久化与震动，两者不互相依赖，由 controller 推入。
   BGM 是 `assets/audio/music/bgm_main.ogg`（170.5 s，180 s 原曲尾部 8 s 渐弱已用 4 s acrossfade 补回开头，loop 烙进素材）。
   总线音量 −4 dB 余量；默认 0.65 / 0.8 时音乐与音效相差约 5.8 dB ≈ 改造前的 −6 dB 偏移。
+  **P2 结算降音量**：弹窗（通关/失败/重开确认）期间播放器 −8 dB（0.25 s 降 / 0.4 s 恢复），
+  作用在播放器 volume_db 而非总线；controller 每帧 diff `HUD.has_modal()` 下发，覆盖所有关闭路径。
+  **结算弹窗不再自动跳关**（2026-12-05 起）：删了 `_modal_left`/`_modal_tick`，等玩家自己点「下一关」。
 
 ## 回归基线（改完必跑）
 ```
 GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
-"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3497 断言 / 0
-"$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd           # 20 / 0
+"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3499 断言 / 0
+"$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd           # 24 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd      # 149 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 20  # 11 / 0
 python experiments/logic_solver/verify_parity.py                                  # 6 关 + 2 边界 / 0
