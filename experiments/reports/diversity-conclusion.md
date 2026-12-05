@@ -1,5 +1,10 @@
 # Digital Path 多样性复测结论（P0）
 
+> **档案状态**：已完成。两条结论都已落地：`carve()` 偏置已修（现役断言锁在
+> `tools/tests/verify_generation_distribution.gd`）；「位置 Jaccard 由边缘分布解释」的判断至今成立。
+> 本文数字未改写。阅读时注意：`experiments/baseline/M1-after-20261205.jsonl` 与 `experiments/analysis/out-diversity/`
+> 已移出 Git，仅本地保留；`tools/verify_core.gd` 现位于 `tools/tests/`（当时 3394 项断言，当前 3466）。
+
 - 日期：2026-12-05
 - 输入：`experiments/baseline/M1-after-20261205.jsonl`（baseline_001，300 张，种子 100000–100299）
 - 脚本：`experiments/analysis/diversity.py`（只读，独立脚本，未改 `main.py` 分析逻辑）

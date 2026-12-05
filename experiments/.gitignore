@@ -7,10 +7,10 @@ baseline/smoke*.jsonl
 baseline/smoke*.manifest.json
 analysis/smoke-out/
 analysis/smoke-after-out/
-reports/smoke-report.html
+reports/archive/smoke-report.html
 
 # 运行产物与归档快照：留在本地，不入库（报告与源码见 reports/、*.py、config/）
 analysis/out*/
-archive/
+/archive/
 baseline/*.jsonl
 logic_solver/out/

@@ -1,19 +1,24 @@
-# Digital Path 实验方案补充文档（M1 前置）
+# 实验规范与 M1–M5 执行记录
 
-> 适用范围：对《ChatGPT 审查项目-恒一》（2026-12-04）中「方案 B：Godot + Python 分析工具」的补充约定。
-> 本文件只补齐三项 P0 缺口，不替代原方案；原方案中的字段命名、里程碑（M1~M5）、目录约定继续有效。
+> 原名「实验方案补充文档（M1 前置）」。M1–M5 已于 2026-12-05 全部执行完毕，
+> 本文现在的定位是：**§2 数据编码约定仍为现行规范**，其余章节作为执行记录与验收模板保留。
 >
-> - 状态 ①：**已完成实测**（2026-12-05）
-> - 状态 ②：接口约定，实施 M1/M2 时必须遵守
-> - 状态 ③：验收流程，M1 开工前先冻结基准快照
+> 适用范围：对《ChatGPT 审查项目-恒一》（2026-12-04）中「方案 B：Godot + Python 分析工具」的补充约定。
+> 原方案中的字段命名、里程碑（M1~M5）、目录约定继续有效。
+>
+> **阅读指南**
+> - 要写 / 读关卡数据（Godot ↔ JSONL ↔ Python）：只读 **§2**，这是唯一权威约定。
+> - 要再做一次「接口改造不影响生成结果」的验收：抄 **§3** 的流程与清单。
+> - 想看当时做了什么、数字多少：§1、§4 是 2026-12-05 的快照，**数字不要当现值**。
+> - 想知道当前口径：`README.md` 与 `experiments/reports/README.md`。
 
 ## 0. 结论速览
 
 | 项 | 补充内容 | 状态 |
 |---|---|---|
-| ① 回归基线 | 本地跑通 `verify_core.gd`：**3394 项断言，失败 0 项**；ChatGPT 文档中的 3169 为旧数字，应以实测为准 | 已完成 |
-| ② 数据编码约定 | 明确 `clues`/`solution` 的行优先数组语义、钥匙/锁字段、字段来源与 Python 端校验清单 | 待实施 |
-| ③ M1 基准快照 | 定义种子/失败/ID 语义，给出改造前快照的导出与对照验收流程 | 待实施 |
+| ① 回归基线 | 本地跑通 `verify_core.gd`：**3394 项断言，失败 0 项**（当时值；当前 3466，脚本已迁至 `tools/tests/`） | 已完成 |
+| ② 数据编码约定 | 明确 `clues`/`solution` 的行优先数组语义、钥匙/锁字段、字段来源与 Python 端校验清单 | **现行规范**（§2） |
+| ③ M1 基准快照 | 定义种子/失败/ID 语义，给出改造前快照的导出与对照验收流程 | 已完成（记录见 `experiments/reports/M1-acceptance.md`） |
 
 ---
 
@@ -33,13 +38,14 @@
 
 > **同日重构后注记**：为分层，`res://tools/verify_core.gd` 已迁至 `res://tools/tests/verify_core.gd`；
 > `board.gd` 的网格几何 / 钥匙派生 / 星级 / 存档分别抽到 `grid.gd`、`items.gd`、`scoring.gd`、`save.gd`。
-> 因此上表的命令路径与 §1.2 的 `board.gd` 哈希不再适用，重构后基线为 **3422 项断言，失败 0 项**
-> （新增 28 项弹窗流程断言）。§2 中的 `Board.build_grid()` 现为 `Grid.build_grid()`，语义未变。
+> 因此上表命令照抄时需把 `res://tools/verify_core.gd` 换成 `res://tools/tests/verify_core.gd`，
+> §1.2 的 `board.gd` 哈希也不再适用。重构后基线为 **3466 项断言，失败 0 项**
+> （新增 28 项弹窗流程 + 44 项具名类型契约断言）。§2 的 API 名称已随重构更新为 `Grid.*` / `Items.*`，语义未变。
 
 ### 1.2 解读要点
 
 1. **输出中会有 `ERROR: [levels] 关卡包非法: ...` 日志**，来自 `_verify_levels_validation()` 故意构造的坏数据（非整数、路径断裂、钥匙锁序错误等）负向测试。这些不是回归失败；唯一判定依据是最后一行的失败计数与退出码。
-2. README 写的 3394 与实测一致；ChatGPT 审查文档中的 3169 是旧数据，**以 3394 为基线**。后续任何改动若断言数变化（例如新增断言），需在报告中说明原因，不能只看「失败 0 项」。
+2. 当时的基线是 3394（当前 3466）；ChatGPT 审查文档中的 3169 更早，已废弃。后续任何改动若断言数变化（例如新增断言），需在报告中说明原因，不能只看「失败 0 项」。
 3. 基线文件哈希（用于确认基线是否被意外改动）：
 
 | 文件 | SHA-256 |
@@ -51,18 +57,18 @@
 | `data/levels.json` | `6fbfc60f84f4808755d663fd932abcc49fd0a3f959746360bc3caf7898bbe3ee` |
 | `data/levels-pool.json` | `ef8fef11c7b52c5d8ab1371158d74d87f4aacd388f945117344ed78faa9227bf` |
 
-4. 复测时机：每次修改 `generator.gd` / `board.gd` / `levels.gd` / 关卡数据之后都跑一遍；M1 改造完成后必须再次达到 3394/0（若人为新增断言，按新总数记录）。
+4. 复测时机：每次修改生成器 / 棋盘 / 关卡数据之后都跑一遍 `tools/tests/verify_core.gd`；断言数只增不减，新增断言按新总数记录（当前 3466/0）。
 
 ---
 
 ## 2. 数据编码约定（Godot → JSONL → Python）
 
-原方案 §5.4 的 `[1, 0, 3]` 只是缩略示意。以下定义是唯一权威约定，Godot 导出端与 Python 读取端必须一致；实现依据是 `board.gd:build_grid()`、`levels.gd:_check_level()` 和 `generator.gd:generate_level()` 的现行语义。
+原方案 §5.4 的 `[1, 0, 3]` 只是缩略示意。以下定义是唯一权威约定，Godot 导出端与 Python 读取端必须一致；实现依据是 `grid.gd:build_grid()`、`levels.gd:_check_level()` 和 `generator.gd:generate_level()` 的现行语义。
 
 ### 2.1 坐标与数组编码
 
 - 棋盘为 `width × height`，下标 `c = y * width + x`（**行优先**），`x` 为列、`y` 为行，均从 0 开始。例如 10×10 中 `c=23` 表示第 3 行第 4 列（`y=2, x=3`）。
-- 邻接为八方向（切比雪夫距离 = 1），由 `Board.build_grid()` 生成邻接表；边界不环绕。
+- 邻接为八方向（切比雪夫距离 = 1），由 `Grid.build_grid()` 生成邻接表；边界不环绕。
 - `clues`：长度 `n = width * height` 的整数数组。
   - `clues[c] = 0` 表示该格为空（玩家需填）。
   - `clues[c] = k (1 ≤ k ≤ n)` 表示该格预填数字 `k`。
@@ -74,14 +80,14 @@
 - `keys` / `lock`：长度 3 的整数数组 + 一个整数，均为**格子下标**。
   - 三把钥匙互不相同，锁与钥匙不重复；四格都必须是空格（`clues[c] == 0`）。
   - 必须满足 `solution[key] < solution[lock]` 对所有钥匙成立，否则关卡不可解。
-  - 现行 `generate_level()` **不返回**这两个字段；`Board.derive_items(level, grid)` 会从 `clues/solution` 确定性派生（空格按解序取前 60% 做钥匙池、取最远点；锁取后半段离钥匙最远者）。导出端必须显式调用并写入 JSONL，避免 Python 端重复实现派生逻辑。
+  - 现行 `generate_level()` **不返回**这两个字段；`Items.derive(level, grid)` 会从 `clues/solution` 确定性派生（空格按解序取前 60% 做钥匙池、取最远点；锁取后半段离钥匙最远者）。导出端必须显式调用并写入 JSONL，避免 Python 端重复实现派生逻辑。
 - `difficulty`：整数 1/2/3，保留原字段用于对照，实验分析以原始搜索统计为准，不依赖该标签。
 
 ### 2.2 字段增补与来源（在原方案 §5.2 基础上）
 
 | 新增/明确字段 | 类型 | 来源与定义 |
 |---|---|---|
-| `keys` | `int[3]` | `Board.derive_items(level, grid)` 的 `keys`；见 §2.1 |
+| `keys` | `int[3]` | `Items.derive(level, grid)` 的 `keys`；见 §2.1 |
 | `lock` | `int` | 同上；无空格时为 `-1`（10×10/60 线索下不会出现） |
 | `clue_count` | `int` | `clues` 中非零元素个数；必须与配置 `target_clues` 一致（成功记录） |
 | `solution_count` | `int` | 最终探针 `count_solutions(..., limit=2, budget=300000)` 的 `count`；只有 `=1` 且 `solver_exhausted=false` 才算唯一解 |
@@ -156,6 +162,11 @@
 
 ## 3. M1 验收：基准快照与种子语义
 
+> **已完成（2026-12-05）**，验收结果见 `experiments/reports/M1-acceptance.md`：
+> 300 个种子逐字段一致、差异 0、PASS。本节保留作**可复用模板**——下次做同类「统计接口改造」时照此流程走，
+> 并把 `verify_core.gd` 的断言数换成当时的实际值。
+> 注意：当时的基准快照 `experiments/baseline/M1-*.jsonl` 已移出 Git，只在本机保留。
+
 M1 的验收标准是「实验接口改造不改变正式生成结果」。这需要**在改动 `generator.gd` 之前**先导出一份固定种子快照并冻结。
 
 ### 3.1 种子语义（无歧义定义）
@@ -190,10 +201,10 @@ experiments/
 步骤：
 
 1. 确认 Git HEAD 为 `dd581ce...`，代码文件哈希与 §1.2 一致；跑一遍 §1.1 的回归命令，确认 3394/0。
-2. 实现 `tools/generate_batch.gd`（headless `SceneTree` 脚本），只调用**现有公开静态接口**：
+2. 实现 `experiments/tools/generate_batch.gd`（headless `SceneTree` 脚本），只调用**现有公开静态接口**：
    - `OS.get_cmdline_user_args()` 解析 `--` 后的 `--config`、`--out`、`--run-label` 参数（不要从 `OS.get_cmdline_arguments()` 取全部参数）。
    - `Generator.generate_level(w, h, clues_target, rng)` 生成关卡。
-   - `Board.derive_items(level, grid)` 补 `keys`/`lock`。
+   - `Items.derive(level, grid)` 补 `keys`/`lock`（重构前名为 `Board.derive_items`）。
    - `Generator.count_solutions(nb, n, clues, 2, 300000)` 采集最终探针统计（不消耗 RNG）。
    - 覆写 `level.id` 为 `"{experiment_id}_{seed}"`。
    - 写入 JSONL，字段按 §2.2/§2.3；**改造前无法取得的过程指标填 `null`**（如 `attempts`、`solver_calls`、`solver_nodes_total`、`generation_time_us`），并在 Manifest 注明 `instrumented: false`。
@@ -201,7 +212,7 @@ experiments/
 
 ```bash
 "/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" --headless --path . \
-  --script res://tools/experiment/generate_batch.gd \
+  --script res://experiments/tools/generate_batch.gd \
   -- --config experiments/config/baseline.json \
      --out experiments/baseline/M1-before-20261205.jsonl
 
@@ -274,9 +285,21 @@ assert not bad, bad[:10]
 | M2 | `experiments/config/baseline.json`、`experiments/tools/generate_batch.gd` | 支持固定种子、成功/失败记录、每 10 行落盘、按 seed 断点续跑；两批各 300 张、0 失败 |
 | M3 | `experiments/analysis/loader.py`、`main.py` | 300 张数据校验问题 0；产出 `derived.jsonl`、`summary.json`、`heatmap.json`、`jaccard_sample.json` |
 | M4 | 改造后 300 张固定种子实验 | 与 M1 改造后快照为同一批数据，未重复生成，代码版本固定 |
-| M5 | `experiments/reports/experiment-report.html` | 自包含 HTML，含概览、M1 验收、5 张分布图、线索热力图、Jaccard 热图、相关性表与散点图 |
+| M5 | `experiments/reports/archive/experiment-report.html`（归档） | 自包含 HTML，含概览、M1 验收、5 张分布图、线索热力图、Jaccard 热图、相关性表与散点图 |
 
 分析中还发现两点，已在报告里标注：
 
 1. `clue_gap_mean` 是退化常量（60 个线索且必含 1 和 100 时恒为 `(100-1)/59 = 1.678`），改用 `clue_gap_std` / `clue_gap_max` 参与相关性分析。
 2. 线索位置有强结构性偏置：第 0、3、4 行在 300 张中几乎全部有线索，而第 1、2、5、6、7、9 行稀疏。因此「重复布局组 = 0」不代表布局多样——Jaccard 均值达 0.6589（44850 对）。这与 `carve()` 的挖空顺序和解路局部结构有关，如需提高多样性应另立实验。
+
+---
+
+## 5. 这两点发现后来怎么处理的
+
+1. `clue_gap_std` / `clue_gap_max` 已进入 `experiments/analysis/main.py` 的相关性表；
+2. 第 2 点的偏置已被 **P2-0（`carve()` 洗牌）** 修正：四象限密度从 0.80/0.84/0.38/0.39 回到 0.60 附近，
+   位置 Jaccard 0.6589 → 0.4299。过程见 `experiments/reports/p1-p2-report.md`，
+   现役断言见 `tools/tests/verify_generation_distribution.gd`。
+
+**文档去向**：`experiments/reports/README.md` 是全部实验报告的状态索引；
+`experiments/archive/` 存放已完成使命的快照文件（生成器快照、探针数据）。

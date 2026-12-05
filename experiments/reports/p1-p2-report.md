@@ -1,5 +1,10 @@
 # P1 / P2 执行报告（2026-12-05）
 
+> **档案状态**：已完成。结论已固化进 `scripts/core/generator.gd`（洗牌 + 连通性剪枝）与
+> `tools/tests/verify_generation_distribution.gd`（11 项现役断言），本文只作溯源，数字与结论未改写。
+> 阅读时注意：文中 **3394** 是当时断言数（当前 3466）；`tools/verify_core.gd` 现位于 `tools/tests/`；
+> `experiments/baseline/*.jsonl` 与 `experiments/analysis/out*/` 已移出 Git，仅本地保留。
+
 ## P1：最小类人逻辑求解器
 
 **产出**：`experiments/logic_solver/solver.py`、`evaluate.py`、`out/logic_summary.json`、`out/logic_results.jsonl`

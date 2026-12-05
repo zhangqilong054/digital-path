@@ -128,7 +128,8 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 - 配置里只放**被读取**的字段：`solver` / `normalization` / `weights` / `thresholds`（其余为元数据）。
   配置缺失 / 版本不符时 `evaluate()` 返回空、由调用方兜底，不再用兜底归一化硬算出「人人同档」的假标签。
 
-实现入口：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`（实现拆在 `tools/lib/{grid,solver,logic,model}.mjs`）、
+实现入口：运行时 `scripts/core/difficulty.gd`（内部 `Features` / `Verdict` 具名类型，对外仍输出字典，
+便于直接写进关卡 JSON）、离线 `tools/difficulty.mjs`（实现拆在 `tools/lib/{grid,solver,logic,model}.mjs`）、
 Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tools/difficulty_golden.json`
 固定 Node 特征（含 2 条口径边界样本：紧预算 censored 判定、缺线索 1 时的搜索起点），
 `tools/tests/verify_difficulty.gd` 与 `verify_parity.py` 做三方一致性断言。
@@ -194,13 +195,25 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 # 主场景运行 120 帧后退出；-- 后可带调试参数（如 -- --level=10 --board=2 --debug）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" --quit-after 120
+
+# 生成分布 / 位置 Jaccard / gf / 剪枝有效性（11 项断言，60 关约 70 秒）
+"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+  --headless --path "E:/app/games/digital-path" \
+  --script res://tools/tests/verify_generation_distribution.gd -- --count 60
+
+# 难度三方一致：GDScript 对 golden，Python 再复算一遍
+"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+  --headless --path "E:/app/games/digital-path" \
+  --script res://tools/tests/verify_difficulty.gd
+python experiments/logic_solver/verify_parity.py
 ```
 
 回归覆盖：24 关按标准解完整重放（落子 / 合并边）、整笔撤销、不变量、99 条边与唯一 `1-100` 段、
 道具派生约束、四种拒绝原因、多段线 / 擦除 / 手动连线去重、提示规则、星级边界、存档非法输入、
 竖屏与长屏布局、特殊关编号映射与参数轮换、坏数据校验拦截（非整数 / 路径断裂 / 钥匙锁序）、
 165 关预生成池逐关完整解重放、池连续 100 张取牌压测、生成器产出合法性（含求解统计字段）、
-特殊关×钥匙锁×撤销×提示组合、调试参数解析与 `--debug` 行为。
+特殊关×钥匙锁×撤销×提示组合、调试参数解析与 `--debug` 行为、弹窗互斥与按钮回调、
+具名类型契约（邻接表边界、统计字段键集、特征与分档派生）。
 
 离线关卡包校验：
 
@@ -214,7 +227,7 @@ node tools/stats-levels.mjs --seeds 10 --per 8               # 多种子生成�
 ## 6. 待办
 
 - [ ] 微信小游戏 / 抖音小游戏导出适配（`platform.gd` 替换实现 + 平台 UI 差异）。
-- [ ] 首包体积测量并回填工作区 `AGENTS.md` 的资源预算表。
+- [ ] 首包体积测量（等小游戏导出可用后执行；仓库内暂无资源预算表，测量结果记录到本文）。
 - [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；验证新三档 difficulty 是否对应合理的 150/240/330s 三星目标。
 - [ ] 更换基线或棋盘尺寸后，重跑 `node tools/calibrate-difficulty.mjs` 并重新生成 `tools/difficulty_golden.json`；
       当前归一化只覆盖 10×10、60 线索分布。
