@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S4 体感难度试玩单（15 关）· Digital Path</title>
+<style>
+  :root{
+    --ink:#2b2622; --muted:#6f665c; --line:#e3dcd2; --paper:#fff; --bg:#f7f3ec;
+    --accent:#b4532a; --ok:#2f7a4f; --warn:#a4562a; --chip:#f2ece2;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:32px 20px 64px; background:var(--bg); color:var(--ink);
+    font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  }
+  .wrap{max-width:1040px;margin:0 auto}
+  h1{font-size:26px;line-height:1.35;margin:0 0 6px;letter-spacing:.01em}
+  h2{font-size:17px;margin:0 0 12px}
+  h3{font-size:14px;margin:22px 0 8px;color:var(--muted);font-weight:600;letter-spacing:.04em}
+  p{margin:0 0 10px}
+  .sub{color:var(--muted);margin:0 0 22px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 18px}
+  .facts{display:flex;flex-wrap:wrap;gap:24px;margin:0 0 18px;padding:16px 20px;background:var(--paper);
+    border:1px solid var(--line);border-radius:10px}
+  .fact b{display:block;font-size:22px;font-weight:650;line-height:1.2}
+  .fact span{color:var(--muted);font-size:13px}
+  ol.steps{margin:0;padding-left:22px}
+  ol.steps li{margin:0 0 8px}
+  code{background:var(--chip);border-radius:4px;padding:1px 5px;
+    font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+  pre{margin:10px 0 0;padding:12px 14px;background:#2f2a25;color:#f4efe7;border-radius:8px;
+    overflow-x:auto;font:12.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+  pre .c{color:#a89a8a}
+  .cfg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 4px}
+  label.f{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
+  input[type=text],input[type=number],select,textarea{
+    font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;
+    padding:6px 8px;width:100%;
+  }
+  input[type=text]:focus,input:focus,select:focus,textarea:focus{outline:2px solid #e5b9a3;outline-offset:1px;border-color:var(--accent)}
+  table{width:100%;border-collapse:collapse;background:var(--paper);border:1px solid var(--line);
+    border-radius:10px;overflow:hidden}
+  thead th{position:sticky;top:0;background:#fbf7f0;z-index:2;text-align:left;
+    font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:600;
+    padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  tbody td{padding:7px 8px;border-bottom:1px solid #f0ebe3;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:nth-child(even){background:#fdfbf7}
+  td.num{text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+  .cmd{display:flex;align-items:center;gap:8px}
+  .cmd code{white-space:nowrap;font-size:12px}
+  button{
+    font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:6px;padding:5px 10px;
+  }
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#9c4623;color:#fff}
+  .mini{padding:2px 7px;font-size:12px;color:var(--muted)}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 0}
+  .bar .sp{flex:1}
+  .hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .stat{background:#fbf7f0;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .stat b{display:block;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12px;color:var(--muted)}
+  .verdict{margin:12px 0 0;padding:10px 14px;border-left:3px solid var(--accent);background:#fff6ee;
+    border-radius:0 6px 6px 0;font-size:14px}
+  .verdict.good{border-color:var(--ok);background:#f1f8f3}
+  .verdict.bad{border-color:var(--warn);background:#fdf1ea}
+  details{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:0;margin:0 0 18px}
+  details>summary{cursor:pointer;padding:14px 20px;font-weight:600;list-style:none}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:"▸ ";color:var(--muted)}
+  details[open]>summary::before{content:"▾ "}
+  details[open]>summary{border-bottom:1px solid var(--line)}
+  details .inner{padding:16px 20px}
+  .ref td,.ref th{padding:6px 8px;border-bottom:1px solid #f0ebe3;font-size:13px}
+  .ref{border:0;border-radius:0}
+  .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:#fbf7f0}
+  .t1{background:#eef6f0;border-color:#cfe4d6}
+  .t2{background:#fdf6e6;border-color:#ecdcb6}
+  .t3{background:#fbeee7;border-color:#eed3c5}
+  .sc{font-variant-numeric:tabular-nums}
+  svg{display:block;max-width:100%;height:auto}
+  footer{color:var(--muted);font-size:12.5px;margin-top:28px;border-top:1px solid var(--line);padding-top:14px}
+  .scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0 0;font-size:12.5px}
+  .scale div{background:#fbf7f0;border:1px solid var(--line);border-radius:6px;padding:8px 9px}
+  .scale b{display:block;margin-bottom:2px}
+  @media print{
+    body{background:#fff;padding:0;font-size:11.5pt}
+    .card,table,details,.facts{border-color:#bbb;box-shadow:none}
+    .noprint{display:none!important}
+    details{break-inside:avoid}
+    details>summary{display:none}
+    details .inner{padding:0}
+    thead th{position:static}
+    tr{break-inside:avoid}
+    a{text-decoration:none;color:inherit}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>S4 体感难度试玩单</h1>
+  <p class="sub">15 关分层抽样，用于检验 <code>difficulty-v1</code> 的档位是否与真人手感一致。填完自动算相关性，可导出 CSV。</p>
+
+  <div class="facts">
+    <div class="fact"><b>15</b><span>关（24 关精挑包分层抽）</span></div>
+    <div class="fact"><b>≈45 min</b><span>预计总时长</span></div>
+    <div class="fact"><b>3</b><span>个模型档位（1 / 2 / 3）</span></div>
+    <div class="fact"><b>0</b><span>需要的额外配置</span></div>
+  </div>
+
+  <div class="card">
+    <h2>怎么用</h2>
+    <ol class="steps">
+      <li><b>逐关启动。</b>每行点「复制」拿到一条启动命令，粘进终端回车，游戏直接开这一关的棋盘。玩完关窗口，再复制下一行。</li>
+      <li><b>立刻记。</b>一关结束马上填「用时 / 错误 / 提示 / 体感」，隔一小时靠回忆填的数据基本没用。</li>
+      <li><b>玩完再看对照表。</b>底部折叠区里有每关的模型档位和分数，<b>玩之前不要展开</b>，否则你会照着标签打分。</li>
+    </ol>
+    <p class="hint">每关的 HUD 都显示「第 1 关」，这是正常的：<code>--board</code> 只换棋盘、不改关卡号，所以也不会触发等差 / 倍数特殊关。</p>
+  </div>
+
+  <div class="card">
+    <h2>启动命令</h2>
+    <div class="cfg">
+      <div>
+        <label class="f" for="godot">Godot 可执行文件（带控制台的版本）</label>
+        <input type="text" id="godot" spellcheck="false">
+      </div>
+      <div>
+        <label class="f" for="proj">项目目录</label>
+        <input type="text" id="proj" spellcheck="false">
+      </div>
+    </div>
+    <pre id="tpl"></pre>
+    <p class="hint">用编辑器的话：运行 → 运行带参数，填 <code>--board 4</code>（编辑器会自动把它放到 <code>--</code> 之后）；用上面这条命令行时，<code>--</code> 不能省，否则参数到不了游戏。</p>
+  </div>
+
+  <h2 style="margin:26px 0 10px">记录表</h2>
+  <table id="sheet">
+    <thead>
+      <tr>
+        <th style="width:46px">#</th>
+        <th style="width:150px">本关棋盘</th>
+        <th style="width:104px">用时<span style="font-weight:400"> m:ss</span></th>
+        <th style="width:86px">错误</th>
+        <th style="width:86px">提示</th>
+        <th style="width:70px">完成</th>
+        <th style="width:156px">体感难度</th>
+        <th>卡在哪 / 备注</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="hint">
+    用时填 <code>3:07</code> 或 <code>187</code> 都认（游戏内计时从第一笔落子/连线开始，不含看盘前的发呆）。
+    错误 = 红叉数，3 次即失败；提示 = 灯泡用了几个，上限 3。
+  </p>
+
+  <div class="bar noprint">
+    <button class="primary" id="csv">下载 CSV</button>
+    <button id="copyCsv">复制 CSV</button>
+    <button id="copyMd">复制 Markdown 表</button>
+    <span class="sp"></span>
+    <button class="mini" id="reset">清空全部</button>
+    <span class="hint" id="saved"></span>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <h2>实时判读</h2>
+    <div class="stats">
+      <div class="stat"><b id="stN">0 / 15</b><span>已填（体感 + 用时）</span></div>
+      <div class="stat"><b id="stMean">—</b><span>平均体感</span></div>
+      <div class="stat"><b id="stRho">—</b><span>Spearman ρ（档位 vs 体感）</span></div>
+      <div class="stat"><b id="stGap">—</b><span>档位内均值 1/2/3</span></div>
+    </div>
+    <div class="verdict" id="verdict">至少填 5 关才会给出判读。</div>
+    <div id="scatter" style="margin-top:14px"></div>
+  </div>
+
+  <details id="refBox">
+    <summary>对照表与抽样说明（玩完再展开）</summary>
+    <div class="inner">
+      <p>15 关从 <code>data/levels.json</code> 的 24 关里按 <code>difficulty_score</code> 排序后等距抽取，覆盖最低到最高分；播放顺序已固定打乱（种子 <code>20261205</code>），避免难度递增暗示。</p>
+      <table class="ref" id="refTable">
+        <thead>
+          <tr><th>#</th><th>--board</th><th>关卡 ID</th><th>模型档位</th><th>difficulty_score</th><th>线索数</th><th>目标时间</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <h3>怎么算「一致」</h3>
+      <p>ρ 用「档位」和「体感」两列算秩相关（并列取平均秩）。15 关的样本下：<b>ρ ≥ 0.7</b> 说明模型排序基本可信；<b>0.4–0.7</b> 说明方向对但分辨率不够，该考虑加特征或改阈值；<b>&lt; 0.4</b> 则说明模型抓的不是手感，先别调权重，得回头看特征。</p>
+      <p>另一个更硬的检查：<b>档位 3 的平均体感必须高于档位 2</b>。如果档位 3 的平均体感反而更低，说明这一类棋盘的「难」是求解器视角的难（分支多、回溯深），不是人视角的难。</p>
+      <h3>已知偏差</h3>
+      <p>你是这个模型和这批关卡的作者，严格盲测做不到。缓解办法只有两个：玩之前不看分数；同一关不要在一天内重玩（第二次的手感是记忆，不是难度）。</p>
+    </div>
+  </details>
+
+  <footer>
+    数据源：<code>data/levels.json</code>（24 关精挑包）· 模型：<code>data/difficulty-model.json</code>（difficulty-v1）·
+    起点：<code>experiments/reports/next-step-plan-v3.html</code> 的 S4「玩家实验」。
+    填完把 CSV 放进 <code>experiments/playtest/</code>，再据此更新 S4 结论。
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var LEVELS = [
+    {seq:1, board:4,  id:"np-10x10-e02", tier:2, score:-0.09033498047573546, clues:56},
+    {seq:2, board:19, id:"np-10x10-h04", tier:2, score: 0.007174789067728449, clues:48},
+    {seq:3, board:9,  id:"np-10x10-m04", tier:2, score:-0.20982759269690582, clues:52},
+    {seq:4, board:24, id:"np-10x10-h02", tier:3, score: 0.21559984206339997, clues:48},
+    {seq:5, board:20, id:"np-10x10-h05", tier:3, score: 1.7294704526448088,  clues:48},
+    {seq:6, board:14, id:"np-10x10-m02", tier:2, score:-0.3382571503258994,  clues:52},
+    {seq:7, board:2,  id:"np-10x10-e03", tier:2, score:-0.05776469039816988, clues:56},
+    {seq:8, board:18, id:"np-10x10-h03", tier:3, score: 0.16377995748856242, clues:48},
+    {seq:9, board:12, id:"np-10x10-m03", tier:3, score: 1.245899685164917,   clues:52},
+    {seq:10,board:13, id:"np-10x10-m05", tier:3, score: 0.3672817213511862,  clues:52},
+    {seq:11,board:10, id:"np-10x10-m06", tier:3, score: 2.150905255764495,   clues:52},
+    {seq:12,board:21, id:"np-10x10-h06", tier:3, score: 0.3562200392848929,  clues:48},
+    {seq:13,board:7,  id:"np-10x10-e08", tier:3, score: 0.09909595364106541, clues:56},
+    {seq:14,board:22, id:"np-10x10-h07", tier:3, score: 0.6013182274760569,  clues:48},
+    {seq:15,board:3,  id:"np-10x10-e05", tier:1, score:-0.9501391429174201,  clues:56}
+  ];
+  var TIER_SECONDS = {1:150, 2:240, 3:330};
+  var FEELS = ["1 · 轻松","2 · 顺手","3 · 要想一想","4 · 卡住了","5 · 想摔手机"];
+  var KEY = "dp-s4-playtest-v1";
+
+  var saved = load();          // { rows, cfg }
+  var state = saved.rows;
+  var $ = function(id){ return document.getElementById(id); };
+
+  function blank(){
+    return LEVELS.map(function(){ return {time:"", errors:"", hints:"", done:true, feel:"", note:""}; });
+  }
+  function load(){
+    var empty = {rows:blank(), cfg:null};
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return empty;
+      var d = JSON.parse(raw);
+      if(!d || !Array.isArray(d.rows) || d.rows.length !== LEVELS.length) return empty;
+      // 逐行补齐，避免旧版本缺字段时整表渲染中断
+      var rows = d.rows.map(function(r){
+        return {
+          time:String(r && r.time != null ? r.time : ""),
+          errors:String(r && r.errors != null ? r.errors : ""),
+          hints:String(r && r.hints != null ? r.hints : ""),
+          done:!(r && r.done === false),
+          feel:String(r && r.feel != null ? r.feel : ""),
+          note:String(r && r.note != null ? r.note : "")
+        };
+      });
+      return {rows:rows, cfg:(d.cfg && typeof d.cfg === "object") ? d.cfg : null};
+    }catch(e){ return empty; }
+  }
+  function save(){
+    var d = {rows: state, cfg:{godot:$("godot").value, proj:$("proj").value}};
+    try{
+      localStorage.setItem(KEY, JSON.stringify(d));
+      flash("已自动保存 " + new Date().toLocaleTimeString("zh-CN",{hour12:false}));
+    }catch(e){ flash("本地保存失败（可能是隐私模式）"); }
+  }
+  var flashTimer = null;
+  function flash(msg){
+    var el = $("saved");
+    el.textContent = msg;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function(){ el.textContent = ""; }, 2200);
+  }
+
+  // ---------- 渲染 ----------
+  function cfg(){
+    return {
+      godot: $("godot").value.trim(),
+      proj:  $("proj").value.trim()
+    };
+  }
+  function command(board){
+    var c = cfg();
+    return '"' + c.godot + '" --path "' + c.proj + '" -- --board ' + board;
+  }
+  function esc(s){
+    return String(s).replace(/[&<>"]/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch];
+    });
+  }
+
+  function renderRows(){
+    var html = "";
+    LEVELS.forEach(function(lv, i){
+      var s = state[i];
+      html += '<tr data-i="' + i + '">' +
+        '<td class="num">' + lv.seq + '</td>' +
+        '<td><div class="cmd"><code>--board ' + lv.board + '</code>' +
+          '<button class="mini noprint" data-copy="' + i + '" title="复制完整启动命令">复制</button></div></td>' +
+        '<td><input type="text" inputmode="numeric" placeholder="m:ss" data-k="time" value="' + esc(s.time) + '"></td>' +
+        '<td><select data-k="errors">' + opts(["","0","1","2","3"], s.errors, ["—","0","1","2","3"]) + '</select></td>' +
+        '<td><select data-k="hints">' + opts(["","0","1","2","3"], s.hints, ["—","0","1","2","3"]) + '</select></td>' +
+        '<td style="text-align:center"><input type="checkbox" data-k="done"' + (s.done ? " checked" : "") + ' title="是否通关"></td>' +
+        '<td><select data-k="feel">' + opts(["","1","2","3","4","5"], s.feel, ["未填"].concat(FEELS)) + '</select></td>' +
+        '<td><input type="text" data-k="note" placeholder="第一反应 / 哪一步卡住" value="' + esc(s.note) + '"></td>' +
+      '</tr>';
+    });
+    $("rows").innerHTML = html;
+  }
+  function opts(values, cur, labels){
+    return values.map(function(v, i){
+      return '<option value="' + v + '"' + (v === cur ? " selected" : "") + '>' + labels[i] + '</option>';
+    }).join("");
+  }
+
+  function renderRef(){
+    var html = "";
+    LEVELS.slice().sort(function(a,b){ return a.seq - b.seq; }).forEach(function(lv){
+      html += '<tr><td class="num">' + lv.seq + '</td><td>--board ' + lv.board + '</td>' +
+        '<td><code>' + lv.id + '</code></td>' +
+        '<td><span class="tag t' + lv.tier + '">' + lv.tier + '</span></td>' +
+        '<td class="sc">' + lv.score.toFixed(4) + '</td>' +
+        '<td class="num">' + lv.clues + '</td>' +
+        '<td class="num">' + TIER_SECONDS[lv.tier] + ' s</td></tr>';
+    });
+    $("refTable").querySelector("tbody").innerHTML = html;
+  }
+
+  // ---------- 解析与统计 ----------
+  function secs(t){
+    if(!t) return null;
+    t = String(t).trim().replace(/：/g, ":").replace(/\s+/g, "");
+    if(!t) return null;
+    var m = t.match(/^(\d+):([0-5]?\d)$/);
+    if(m) return parseInt(m[1],10) * 60 + parseInt(m[2],10);
+    if(/^\d+(\.\d+)?$/.test(t)) return Math.round(parseFloat(t));
+    return undefined; // 非法
+  }
+  function num(v){ return v === "" ? null : parseFloat(v); }
+
+  function ranks(arr){
+    var idx = arr.map(function(v,i){ return {v:v, i:i}; })
+                 .sort(function(a,b){ return a.v - b.v; });
+    var r = new Array(arr.length);
+    var i = 0;
+    while(i < idx.length){
+      var j = i;
+      while(j + 1 < idx.length && idx[j+1].v === idx[i].v) j++;
+      var avg = (i + j) / 2 + 1;
+      for(var k = i; k <= j; k++) r[idx[k].i] = avg;
+      i = j + 1;
+    }
+    return r;
+  }
+  function pearson(x, y){
+    var n = x.length, sx = 0, sy = 0;
+    for(var i = 0; i < n; i++){ sx += x[i]; sy += y[i]; }
+    var mx = sx / n, my = sy / n, num_ = 0, dx2 = 0, dy2 = 0;
+    for(i = 0; i < n; i++){
+      var a = x[i] - mx, b = y[i] - my;
+      num_ += a * b; dx2 += a * a; dy2 += b * b;
+    }
+    if(dx2 === 0 || dy2 === 0) return null;
+    return num_ / Math.sqrt(dx2 * dy2);
+  }
+
+  function analyze(){
+    var rows = [];
+    LEVELS.forEach(function(lv, i){
+      var s = state[i], sec = secs(s.time);
+      if(s.feel !== "" && sec !== null && sec !== undefined) rows.push({lv:lv, s:s, sec:sec});
+    });
+    var n = rows.length;
+    var out = {n:n, rows:rows, mean:null, rho:null, tierMean:{}, gap:[]};
+
+    if(n){
+      out.mean = rows.reduce(function(a,r){ return a + parseInt(r.s.feel,10); }, 0) / n;
+    }
+    if(n >= 5){
+      out.rho = pearson(
+        ranks(rows.map(function(r){ return r.lv.tier; })),
+        ranks(rows.map(function(r){ return parseInt(r.s.feel,10); }))
+      );
+    }
+    [1,2,3].forEach(function(t){
+      var sub = rows.filter(function(r){ return r.lv.tier === t; });
+      out.tierMean[t] = sub.length
+        ? sub.reduce(function(a,r){ return a + parseInt(r.s.feel,10); }, 0) / sub.length
+        : null;
+    });
+    out.gap = rows.slice().sort(function(a,b){
+      return Math.abs(b.lv.tier - parseInt(b.s.feel,10)) - Math.abs(a.lv.tier - parseInt(a.s.feel,10));
+    }).slice(0, 3);
+    return out;
+  }
+
+  function renderStats(){
+    var a = analyze();
+    $("stN").textContent = a.n + " / " + LEVELS.length;
+    $("stMean").textContent = a.mean === null ? "—" : a.mean.toFixed(2);
+    $("stRho").textContent = a.rho === null ? "—" : (a.rho >= 0 ? "+" : "") + a.rho.toFixed(2);
+    $("stGap").textContent = [1,2,3].map(function(t){
+      return a.tierMean[t] === null ? "—" : a.tierMean[t].toFixed(1);
+    }).join(" / ");
+
+    var v = $("verdict"), cls = "verdict", txt;
+    if(a.n < 5){
+      txt = "至少填 5 关才会给出判读（当前 " + a.n + " 关）。";
+    }else if(a.rho === null){
+      cls += " bad";
+      txt = "体感全是同一个值，算不出相关性——先确认评分是否真的分开了。";
+    }else{
+      var m2 = a.tierMean[2], m3 = a.tierMean[3];
+      if(a.rho >= 0.7){
+        cls += " good";
+        txt = "ρ = " + a.rho.toFixed(2) + "，模型排序基本可信（n=" + a.n + "）。";
+      }else if(a.rho >= 0.4){
+        txt = "ρ = " + a.rho.toFixed(2) + "，方向对但分辨率不够（n=" + a.n + "）：档位之间手感重叠，优先考虑加特征而不是调权重。";
+      }else{
+        cls += " bad";
+        txt = "ρ = " + a.rho.toFixed(2) + "，模型排序和你的手感没对上（n=" + a.n + "）：先别动阈值。";
+      }
+      if(m2 !== null && m3 !== null){
+        txt += m3 > m2
+          ? " 档位 3 均值 " + m3.toFixed(2) + " 高于档位 2 的 " + m2.toFixed(2) + "，档序正确。"
+          : " 但档位 3 均值 " + m3.toFixed(2) + " 没有高于档位 2 的 " + m2.toFixed(2) + "，这是硬伤。";
+      }
+      if(a.gap.length && a.n >= 5){
+        var worst = a.gap[0];
+        txt += " 偏差最大：第 " + worst.lv.seq + " 关（模型档位 " + worst.lv.tier +
+               "，体感 " + worst.s.feel + "）。";
+      }
+    }
+    v.className = cls;
+    v.textContent = txt;
+
+    drawScatter(a);
+  }
+
+  // ---------- 散点：模型分数 vs 体感 ----------
+  function drawScatter(a){
+    var W = 620, H = 250, L = 46, R = 16, T = 14, B = 34;
+    var xs = LEVELS.map(function(l){ return l.score; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var pad = (x1 - x0) * 0.04 || 0.1;
+    x0 -= pad; x1 += pad;
+    var px = function(v){ return L + (v - x0) / (x1 - x0) * (W - L - R); };
+    var py = function(v){ return H - B - (v - 0.5) / 5 * (H - T - B); };
+
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="模型分数与体感难度的散点图">';
+    s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#fffdf9"/>';
+    for(var t = 1; t <= 5; t++){
+      s += '<line x1="' + L + '" y1="' + py(t) + '" x2="' + (W - R) + '" y2="' + py(t) +
+           '" stroke="#eee7dd" stroke-width="1"/>';
+      s += '<text x="' + (L - 8) + '" y="' + (py(t) + 4) + '" text-anchor="end" ' +
+           'font-size="11" fill="#8b8175">' + t + '</text>';
+    }
+    s += '<line x1="' + L + '" y1="' + (H - B) + '" x2="' + (W - R) + '" y2="' + (H - B) + '" stroke="#cfc6ba"/>';
+    s += '<line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (H - B) + '" stroke="#cfc6ba"/>';
+    s += '<text x="' + (L + (W - L - R) / 2) + '" y="' + (H - 10) + '" text-anchor="middle" ' +
+         'font-size="11" fill="#8b8175">模型 difficulty_score</text>';
+    s += '<text x="12" y="' + (T + 10) + '" font-size="11" fill="#8b8175">体感</text>';
+    s += '<text x="' + L + '" y="' + (H - B + 14) + '" font-size="10" fill="#a89a8a">' + x0.toFixed(2) + '</text>';
+    s += '<text x="' + (W - R) + '" y="' + (H - B + 14) + '" text-anchor="end" font-size="10" fill="#a89a8a">' + x1.toFixed(2) + '</text>';
+
+    var colors = {1:"#3f7d58", 2:"#c08a2e", 3:"#b4532a"};
+    a.rows.forEach(function(r){
+      s += '<circle cx="' + px(r.lv.score).toFixed(1) + '" cy="' + py(parseInt(r.s.feel,10)).toFixed(1) +
+           '" r="5.5" fill="' + colors[r.lv.tier] + '" fill-opacity=".85" stroke="#fff" stroke-width="1.2">' +
+           '<title>#' + r.lv.seq + ' 档位' + r.lv.tier + ' 体感' + r.s.feel + '</title></circle>';
+    });
+    // 图例
+    var lx = W - R - 150;
+    [1,2,3].forEach(function(t, i){
+      s += '<circle cx="' + (lx + i * 52) + '" cy="' + (T + 6) + '" r="4" fill="' + colors[t] + '"/>';
+      s += '<text x="' + (lx + i * 52 + 8) + '" y="' + (T + 10) + '" font-size="10.5" fill="#6f665c">档位 ' + t + '</text>';
+    });
+    s += '</svg>';
+    $("scatter").innerHTML = s;
+  }
+
+  // ---------- 导出 ----------
+  function csvText(){
+    var head = ["序号","board","关卡ID","用时秒","用时","错误","提示","完成","体感","备注","模型档位","difficulty_score"];
+    var lines = [head.join(",")];
+    LEVELS.forEach(function(lv, i){
+      var s = state[i], sec = secs(s.time);
+      var cells = [lv.seq, lv.board, lv.id,
+        (sec === null || sec === undefined ? "" : sec),
+        s.time, s.errors, s.hints, s.done ? "是" : "否", s.feel, s.note,
+        lv.tier, lv.score.toFixed(4)];
+      lines.push(cells.map(function(c){
+        c = String(c === null || c === undefined ? "" : c);
+        return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
+      }).join(","));
+    });
+    return lines.join("\r\n");
+  }
+  function mdText(){
+    var out = ["| # | 关卡 | 用时 | 错误 | 提示 | 完成 | 体感 | 备注 | 模型档位 |",
+               "|---|---|---|---|---|---|---|---|---|"];
+    LEVELS.forEach(function(lv, i){
+      var s = state[i];
+      out.push("| " + [lv.seq, "`--board " + lv.board + "`", s.time || "—", s.errors || "—",
+        s.hints || "—", s.done ? "是" : "否", s.feel || "—", (s.note || "").replace(/\|/g, "／"),
+        lv.tier].join(" | ") + " |");
+    });
+    var a = analyze();
+    out.push("");
+    out.push("n=" + a.n + "，平均体感 " + (a.mean === null ? "—" : a.mean.toFixed(2)) +
+             "，Spearman ρ=" + (a.rho === null ? "—" : a.rho.toFixed(2)));
+    return out.join("\n");
+  }
+  function copy(text, okMsg){
+    var done = function(){ flash(okMsg); };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, function(){ fallback(text, done); });
+    }else{
+      fallback(text, done);
+    }
+  }
+  function fallback(text, done){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }catch(e){ flash("复制失败，请手动选中"); }
+    document.body.removeChild(ta);
+  }
+  function download(name, text, mime){
+    var blob = new Blob(["\ufeff" + text], {type: mime});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+
+  // ---------- 事件 ----------
+  function bind(){
+    $("rows").addEventListener("input", function(e){
+      var el = e.target, td = el.closest("td"), tr = el.closest("tr");
+      if(!tr || !td) return;
+      var i = parseInt(tr.getAttribute("data-i"), 10);
+      var k = el.getAttribute("data-k");
+      if(isNaN(i) || !k) return;
+      if(k === "done") state[i].done = el.checked;
+      else state[i][k] = el.value;
+      save(); renderStats();
+      if(k === "time"){
+        var v = secs(el.value);
+        el.style.borderColor = (v === undefined) ? "#b4532a" : "";
+        el.title = (v === undefined) ? "看不懂的时间，试试 3:07 或 187" : "";
+      }
+    });
+    $("rows").addEventListener("click", function(e){
+      var b = e.target.closest("button[data-copy]");
+      if(!b) return;
+      var i = parseInt(b.getAttribute("data-copy"), 10);
+      copy(command(LEVELS[i].board), "已复制第 " + LEVELS[i].seq + " 关的启动命令");
+    });
+    ["godot","proj"].forEach(function(id){
+      $(id).addEventListener("input", function(){
+        $("tpl").textContent = command("N");
+        save();
+      });
+    });
+    $("csv").addEventListener("click", function(){
+      download("s4-playtest.csv", csvText(), "text/csv;charset=utf-8");
+      flash("已导出 CSV");
+    });
+    $("copyCsv").addEventListener("click", function(){ copy(csvText(), "已复制 CSV 全文"); });
+    $("copyMd").addEventListener("click", function(){ copy(mdText(), "已复制 Markdown 表"); });
+    $("reset").addEventListener("click", function(){
+      if(!confirm("清空 15 关的所有记录？此操作不可撤销。")) return;
+      state = blank();
+      localStorage.removeItem(KEY);
+      renderRows(); renderStats(); flash("已清空");
+    });
+  }
+
+  function init(){
+    var d = saved;
+    $("godot").value = (d.cfg && d.cfg.godot) ||
+      "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe";
+    $("proj").value = (d.cfg && d.cfg.proj) || "E:/app/games/digital-path";
+    $("tpl").innerHTML = '<span class="c"># 每关只换最后的 --board N</span>\n' + esc(command("N"));
+    renderRows(); renderRef(); bind(); renderStats();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
