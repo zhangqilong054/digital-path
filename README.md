@@ -61,10 +61,15 @@ godot --path . -- --level=10 --board=2 --debug
 ```bash
 GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 
-# 核心逻辑 + 关卡数据 + 输入链路 + 棋盘池 + 排版断言（headless）
+# 核心逻辑 + 关卡数据 + 输入链路 + 棋盘池 + 排版断言 + 音量滑块（headless）
 "$GODOT" --headless --path . --script res://tools/tests/verify_core.gd
 
+# 音频资源与双总线：OGG 时长/循环开关、Music/SFX 总线、线性音量→dB 映射
+"$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd
+
 # 主场景冒烟，跑 120 帧后退出
+# 注意：退出时若 BGM 仍在播放，引擎会打印 Ogg playback 的 ObjectDB 泄漏警告，
+# 属混音线程延迟归还 playback 的引擎行为（见 docs/design.md §3.4 已知问题），只以 SCRIPT ERROR 为门槛
 "$GODOT" --headless --path . --quit-after 120
 
 # 生成分布回归（60 关约 40 秒；--count 10 可快速自测）
@@ -79,7 +84,10 @@ python experiments/logic_solver/verify_parity.py
 
 ```
 [verify] digital-path 核心逻辑回归开始
-[verify] 共 3466 项断言，失败 0 项
+[verify] 共 3486 项断言，失败 0 项
+
+=== verify_audio ===
+--- 20 断言通过 / 0 失败 ---
 
 [dist-verify] 分布回归开始，样本 60 关
 [dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
@@ -91,7 +99,7 @@ python experiments/logic_solver/verify_parity.py
 [parity] 6 关 + 2 条边界样本，失败 0 项（容差 1e-06）
 ```
 
-回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、弹窗互斥与按钮回调（含倒计时自动跳关）、具名类型契约（邻接表边界、统计字段键集、特征与分档派生）、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
+回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、音量滑块按下/拖动/松手链路（设置 → Music/SFX 总线 → HUD 回显）、弹窗互斥与按钮回调（含倒计时自动跳关）、具名类型契约（邻接表边界、统计字段键集、特征与分档派生）、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
@@ -175,7 +183,10 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/ui/overlay.gd` | 通用模态描述：面板、标题、文字行、按钮几何与文案 |
 | `scripts/ui/board_view.gd` | 棋盘绘制：格子、数字、连线、动效 |
 | `scripts/ui/theme.gd` | 色板、圆角矩形、文字绘制与截断 |
-| `scripts/platform.gd` | 平台适配层：设置持久化 / 音效 / 背景音乐 / 震动 |
+| `scripts/audio/audio_manager.gd` | 音频播放层：BGM 资源 + 音效合成 + Music/SFX 双总线 + 音量与淡入淡出 |
+| `scripts/platform.gd` | 平台适配层：设置持久化（三开关 + 两路音量）/ 震动 |
+| `assets/audio/music/bgm_main.ogg` | 背景音乐：170.5 s 无缝循环（Vorbis q5，导入已开 loop） |
+| `default_bus_layout.tres` | 音频总线布局：Master ← Music / SFX |
 | `data/levels.json` | 静态 24 关（48~56 线索） |
 | `data/levels-pool.json` | 预生成 165 关（60 线索） |
 | `data/difficulty-model.json` | 统一难度契约：归一化、权重、阈值、校准元数据 |
@@ -185,6 +196,7 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `tools/difficulty_golden.json` | Node 生成的逐关特征 golden，供 GDScript/Python 对齐 |
 | `tools/tests/verify_core.gd` | headless 回归脚本 |
 | `tools/tests/verify_difficulty.gd` | 难度模型一致性回归 |
+| `tools/tests/verify_audio.gd` | 音频资源 / 双总线 / 音量映射静态回归 |
 | `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
 | `docs/design.md` | 设计文档：坐标换算、布局参数、实现差异 |
 | `docs/experiment-supplement.md` | 数据编码约定（现行规范）+ M1–M5 执行记录与验收模板 |

@@ -33,6 +33,8 @@ var hint_remaining: int = Rules.HINT_BUDGET
 var sound_on: bool = true
 var music_on: bool = true
 var vibration_on: bool = true
+var music_volume: float = 0.65
+var sfx_volume: float = 0.8
 var stars: int = 0
 var undo_enabled: bool = true
 var next_visible: bool = false
@@ -60,6 +62,8 @@ var _life_pulse: float = 0.0
 var _star_pulse: float = 0.0
 var _life_error_index: int = -1
 var _life_error_t: float = 0.0
+## 正在拖动的音量滑块下标（0 音乐 / 1 音效），-1 表示没在拖
+var _vol_drag: int = -1
 
 
 func setup(l: Dictionary, callbacks: Dictionary) -> void:
@@ -151,10 +155,16 @@ func set_undo_enabled(enabled: bool) -> void:
 	queue_redraw()
 
 
-func set_settings(music: bool, sfx: bool, vibration: bool) -> void:
+func set_settings(music: bool, sfx: bool, vibration: bool,
+		music_vol: float = -1.0, sfx_vol: float = -1.0) -> void:
 	music_on = music
 	sound_on = sfx
 	vibration_on = vibration
+	# 负值表示「本次不更新音量」，供只想刷新开关的调用方使用
+	if music_vol >= 0.0:
+		music_volume = clampf(music_vol, 0.0, 1.0)
+	if sfx_vol >= 0.0:
+		sfx_volume = clampf(sfx_vol, 0.0, 1.0)
 	queue_redraw()
 
 
@@ -217,6 +227,7 @@ func show_title(level_no: int) -> void:
 func show_game() -> void:
 	title_visible = false
 	settings_visible = false
+	_vol_drag = -1
 	_rebuild_buttons()
 	queue_redraw()
 
@@ -232,6 +243,7 @@ func hide_settings() -> void:
 	if not settings_visible:
 		return
 	settings_visible = false
+	_vol_drag = -1
 	_rebuild_buttons()
 	queue_redraw()
 
@@ -368,20 +380,29 @@ func _btn(btn_key: String, cx: float, cy: float, w: float, h: float, text: Strin
 	}
 
 
-## 设置面板的尺寸与行位：高度按「是否带功能键」收紧，避免底部留出大片空白
+## 设置面板的尺寸与行位：三行开关（56 高），音乐 / 音效各带一条滑块（32 高）。
+## 行距 96 = 28 行间空隙 + 滑块 32 + 4，保证滑块不与上下开关行的命中矩形重叠。
+## 高度按「是否带功能键」收紧，避免底部留出大片空白。
 func _settings_metrics() -> Dictionary:
 	var w: float = float(_layout["w"])
 	var h: float = float(_layout["h"])
 	var has_actions: bool = not settings_from_title
-	var panel_h: float = 396.0 if has_actions else 306.0
+	var panel_h: float = 444.0 if has_actions else 364.0
 	var top: float = roundf(h / 2.0 - panel_h / 2.0)
 	return {
 		"panel": Rect2(w / 2.0 - 310.0, top, 620.0, panel_h),
 		"title_y": top + 50.0,
-		"row0_y": top + 124.0,
-		"row_step": 62.0,
-		"actions_y": top + 344.0,
+		"row0_y": top + 120.0,
+		"row_step": 96.0,
+		"vol_dy": 48.0,
+		"actions_y": top + 392.0,
 	}
+
+
+## 滑块的视觉轨道：与开关行左侧文字对齐，右侧留出百分比文字的位置
+static func _vol_bar_rect(row_rect: Rect2) -> Rect2:
+	return Rect2(row_rect.position.x + 96.0, row_rect.position.y + row_rect.size.y / 2.0 - 5.0,
+		340.0, 10.0)
 
 
 func _add_settings_buttons() -> void:
@@ -390,6 +411,11 @@ func _add_settings_buttons() -> void:
 	for i in range(3):
 		_btn("set_row_%d" % i, w / 2.0,
 			float(m["row0_y"]) + float(i) * float(m["row_step"]), 520.0, 56.0, "")
+	# 滑块挂在「音乐」「音效」两行下面；震动没有音量
+	for i in range(2):
+		_btn("set_vol_%d" % i, w / 2.0,
+			float(m["row0_y"]) + float(i) * float(m["row_step"]) + float(m["vol_dy"]),
+			520.0, 32.0, "")
 	if not settings_from_title:
 		var ay: float = float(m["actions_y"])
 		_btn("set_restart", w / 2.0 - 120.0, ay, 220.0, 64.0, "重新开始")
@@ -453,6 +479,10 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 				continue
 			if key.begins_with("set_row_"):
 				_on_settings_toggle(key.substr(8).to_int())
+			elif key.begins_with("set_vol_"):
+				var idx: int = key.substr(8).to_int()
+				_vol_drag = idx
+				_apply_vol(idx, pos)
 			else:
 				_on_button(key)
 			return true
@@ -466,6 +496,39 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 		return true
 	# 弹窗遮罩本身也吞掉点击，避免穿透到棋盘
 	return blocks_board()
+
+
+## 拖动中的滑块更新；返回 true 表示本次移动已被 UI 消费。
+func handle_pointer_move(pos: Vector2) -> bool:
+	if not settings_visible or _vol_drag < 0:
+		return false
+	_apply_vol(_vol_drag, pos)
+	return true
+
+
+## 松手结束拖动。调用方即使拿到 false 也必须自行复位「按下已消费」标记。
+func handle_pointer_release() -> bool:
+	if _vol_drag < 0:
+		return false
+	_vol_drag = -1
+	return true
+
+
+## 把横坐标映射成 0–1（按 0.01 吸附），再交给控制器写盘并更新总线
+func _apply_vol(idx: int, pos: Vector2) -> void:
+	var key: String = "set_vol_%d" % idx
+	if not _btns.has(key):
+		return
+	var bar: Rect2 = _vol_bar_rect(_btns[key]["rect"])
+	var v: float = clampf((pos.x - bar.position.x) / bar.size.x, 0.0, 1.0)
+	v = snappedf(v, 0.01)
+	if idx == 0:
+		music_volume = v
+		_call("set_music_volume", v)
+	else:
+		sfx_volume = v
+		_call("set_sfx_volume", v)
+	queue_redraw()
 
 
 ## 当前屏幕上可点的按钮：标题页 / 弹窗各自只认自己的按钮键
@@ -674,6 +737,26 @@ func _draw_settings() -> void:
 			NPTheme.color(NPTheme.BORDER), 1.5)
 		NPTheme.text_centered(self, pill.position + pill.size / 2.0, "开" if on else "关", 22,
 			NPTheme.color(NPTheme.PRIMARY_TEXT if on else NPTheme.TEXT_MUTED), pill.size.x)
+	# 音量滑块：轨道 + 已填充 + 旋钮 + 百分比（关掉开关时保留数值，只用灰色提示）
+	for i in range(2):
+		var vkey: String = "set_vol_%d" % i
+		if not _btns.has(vkey):
+			continue
+		var vr: Rect2 = _btns[vkey]["rect"]
+		var bar: Rect2 = _vol_bar_rect(vr)
+		var v: float = music_volume if i == 0 else sfx_volume
+		var on: bool = music_on if i == 0 else sound_on
+		NPTheme.box(self, bar, 5.0, NPTheme.color(NPTheme.BAR_BG), NPTheme.color(NPTheme.BAR_BORDER), 1.0)
+		var fw: float = bar.size.x * clampf(v, 0.0, 1.0)
+		if fw > 1.0:
+			NPTheme.round_rect(self, Rect2(bar.position.x, bar.position.y, fw, bar.size.y), 5.0,
+				NPTheme.color(NPTheme.BAR_FILL if on else NPTheme.TEXT_MUTED))
+		var knob := Vector2(bar.position.x + fw, bar.position.y + bar.size.y / 2.0)
+		draw_circle(knob, 11.0, NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.BTN_BG_OFF))
+		draw_arc(knob, 11.0, 0.0, TAU, 24, NPTheme.color(NPTheme.BORDER), 2.0)
+		NPTheme.text_centered(self, Vector2(vr.position.x + 484.0, knob.y),
+			"%d%%" % roundi(v * 100.0), 18,
+			NPTheme.color(NPTheme.TEXT_DIM if on else NPTheme.TEXT_MUTED), 64.0)
 	if not settings_from_title:
 		_draw_button(_btns["set_restart"])
 		_draw_button(_btns["set_exit"])
