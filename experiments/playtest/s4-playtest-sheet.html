@@ -42,6 +42,15 @@
   input[type=text]:focus,input:focus,select:focus,textarea:focus{outline:2px solid #e5b9a3;outline-offset:1px;border-color:var(--accent)}
   table{width:100%;border-collapse:collapse;background:var(--paper);border:1px solid var(--line);
     border-radius:10px;overflow:hidden}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .seg{display:inline-flex;gap:2px;flex-wrap:nowrap}
+  .seg button{
+    min-width:23px;padding:3px 5px;font-size:12.5px;line-height:1.35;border-radius:4px;
+    border:1px solid var(--line);background:#fff;color:var(--muted);
+  }
+  .seg button:hover{border-color:#c9a58e;color:var(--ink)}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .seg button.on:hover{background:#9c4623;color:#fff}
   thead th{position:sticky;top:0;background:#fbf7f0;z-index:2;text-align:left;
     font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:600;
     padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -149,24 +158,26 @@
   </div>
 
   <h2 style="margin:26px 0 10px">记录表</h2>
+  <div class="scroll">
   <table id="sheet">
     <thead>
       <tr>
-        <th style="width:46px">#</th>
-        <th style="width:150px">本关棋盘</th>
-        <th style="width:104px">用时<span style="font-weight:400"> m:ss</span></th>
-        <th style="width:86px">错误</th>
-        <th style="width:86px">提示</th>
-        <th style="width:70px">完成</th>
-        <th style="width:156px">体感难度</th>
-        <th>卡在哪 / 备注</th>
+        <th style="width:44px">#</th>
+        <th style="width:146px">本关棋盘</th>
+        <th style="width:100px">用时<span style="font-weight:400"> m:ss</span></th>
+        <th style="width:112px">错误</th>
+        <th style="width:112px">提示</th>
+        <th style="width:62px">完成</th>
+        <th style="width:158px">体感难度</th>
+        <th style="min-width:180px">卡在哪 / 备注</th>
       </tr>
     </thead>
     <tbody id="rows"></tbody>
   </table>
+  </div>
   <p class="hint">
-    用时填 <code>3:07</code> 或 <code>187</code> 都认（游戏内计时从第一笔落子/连线开始，不含看盘前的发呆）。
-    错误 = 红叉数，3 次即失败；提示 = 灯泡用了几个，上限 3。
+    用时填 <code>3:07</code>、<code>187</code> 或 <code>187s</code> 都认（游戏内计时从第一笔落子/连线开始，不含看盘前的发呆）。
+    错误 = 红叉数，3 次即失败；提示 = 灯泡用了几个，上限 3。格子里的数字点一下就选中，再点一下取消（留空 = 没记）。
   </p>
 
   <div class="bar noprint">
@@ -313,19 +324,21 @@
         '<td><div class="cmd"><code>--board ' + lv.board + '</code>' +
           '<button class="mini noprint" data-copy="' + i + '" title="复制完整启动命令">复制</button></div></td>' +
         '<td><input type="text" inputmode="numeric" placeholder="m:ss" data-k="time" value="' + esc(s.time) + '"></td>' +
-        '<td><select data-k="errors">' + opts(["","0","1","2","3"], s.errors, ["—","0","1","2","3"]) + '</select></td>' +
-        '<td><select data-k="hints">' + opts(["","0","1","2","3"], s.hints, ["—","0","1","2","3"]) + '</select></td>' +
+        '<td>' + seg("errors", ["0","1","2","3"], s.errors, ["0","1","2","3"]) + '</td>' +
+        '<td>' + seg("hints", ["0","1","2","3"], s.hints, ["0","1","2","3"]) + '</td>' +
         '<td style="text-align:center"><input type="checkbox" data-k="done"' + (s.done ? " checked" : "") + ' title="是否通关"></td>' +
-        '<td><select data-k="feel">' + opts(["","1","2","3","4","5"], s.feel, ["未填"].concat(FEELS)) + '</select></td>' +
+        '<td>' + seg("feel", ["1","2","3","4","5"], s.feel, ["1","2","3","4","5"], FEELS) + '</td>' +
         '<td><input type="text" data-k="note" placeholder="第一反应 / 哪一步卡住" value="' + esc(s.note) + '"></td>' +
       '</tr>';
     });
     $("rows").innerHTML = html;
   }
-  function opts(values, cur, labels){
-    return values.map(function(v, i){
-      return '<option value="' + v + '"' + (v === cur ? " selected" : "") + '>' + labels[i] + '</option>';
-    }).join("");
+  // 分段按钮：不依赖原生下拉，点一次选中、再点取消
+  function seg(k, values, cur, labels, titles){
+    return '<div class="seg" data-k="' + k + '">' + values.map(function(v, i){
+      return '<button type="button" data-v="' + v + '"' + (v === cur ? ' class="on"' : "") +
+             (titles && titles[i] ? ' title="' + esc(titles[i]) + '"' : "") + '>' + labels[i] + '</button>';
+    }).join("") + '</div>';
   }
 
   function renderRef(){
@@ -348,11 +361,11 @@
     if(!t) return null;
     var m = t.match(/^(\d+):([0-5]?\d)$/);
     if(m) return parseInt(m[1],10) * 60 + parseInt(m[2],10);
-    if(/^\d+(\.\d+)?$/.test(t)) return Math.round(parseFloat(t));
+    // 允许带单位：76s / 76秒 / 76sec，以及小数
+    m = t.match(/^(\d+(?:\.\d+)?)(s|秒|sec|secs)?$/i);
+    if(m) return Math.round(parseFloat(m[1]));
     return undefined; // 非法
   }
-  function num(v){ return v === "" ? null : parseFloat(v); }
-
   function ranks(arr){
     var idx = arr.map(function(v,i){ return {v:v, i:i}; })
                  .sort(function(a,b){ return a.v - b.v; });
@@ -567,10 +580,29 @@
       }
     });
     $("rows").addEventListener("click", function(e){
-      var b = e.target.closest("button[data-copy]");
+      var b = e.target.closest("button");
       if(!b) return;
-      var i = parseInt(b.getAttribute("data-copy"), 10);
-      copy(command(LEVELS[i].board), "已复制第 " + LEVELS[i].seq + " 关的启动命令");
+      // 复制启动命令
+      if(b.hasAttribute("data-copy")){
+        var ci = parseInt(b.getAttribute("data-copy"), 10);
+        copy(command(LEVELS[ci].board), "已复制第 " + LEVELS[ci].seq + " 关的启动命令");
+        return;
+      }
+      // 分段按钮：命中则选中，再点同一个取消
+      var group = b.closest(".seg");
+      if(!group) return;
+      var tr = b.closest("tr");
+      if(!tr) return;
+      var i = parseInt(tr.getAttribute("data-i"), 10);
+      var k = group.getAttribute("data-k");
+      var v = b.getAttribute("data-v");
+      if(isNaN(i) || !k || v === null) return;
+      var next = (state[i][k] === v) ? "" : v;
+      state[i][k] = next;
+      Array.prototype.forEach.call(group.querySelectorAll("button[data-v]"), function(x){
+        x.classList.toggle("on", next !== "" && x.getAttribute("data-v") === next);
+      });
+      save(); renderStats();
     });
     ["godot","proj","shell"].forEach(function(id){
       var el = $(id);

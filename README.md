@@ -191,6 +191,7 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `experiments/reports/README.md` | **实验报告索引**：每份报告的状态、结论落点、复现命令、归档清单 |
 | `experiments/reports/` | 实验报告（运行产物与基线快照只在本地保留，见 `experiments/.gitignore`） |
 | `experiments/playtest/s4-playtest-sheet.html` | **S4 体感难度试玩单**：15 关分层抽样 + 记录表，自动算 Spearman ρ，可导出 CSV |
+| `experiments/playtest/s4-result.md` | **S4 实验结果**：单人 15 关，档位与体感 ρ≈0.06，时间门槛高 3–6 倍 |
 | `experiments/archive/` | 代码/数据快照归档（改前生成器、探针数据），用于回滚与溯源 |
 
 ## 设计要点

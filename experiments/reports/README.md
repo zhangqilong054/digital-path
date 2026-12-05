@@ -12,7 +12,7 @@
 
 | 文件 | 状态 | 内容 | 结论落点 |
 |---|---|---|---|
-| `next-step-plan-v3.html` | **部分有效** | 下一步方案 v3：S1 澄清 → S2 回归固化 → S3 阈值校准 → S4 玩家实验 | S1/S2 已完成；S3 被 `difficulty-v1` 契约取代；**S4（玩家体感实验）未做**，试玩材料见 `experiments/playtest/s4-playtest-sheet.html` |
+| `next-step-plan-v3.html` | **部分有效** | 下一步方案 v3：S1 澄清 → S2 回归固化 → S3 阈值校准 → S4 玩家实验 | S1/S2 已完成；S3 被 `difficulty-v1` 契约取代；**S4 已做**（单人 15 关，ρ≈0.06，见 `experiments/playtest/s4-result.md`） |
 | `execution-report.html` | 已完成 | P0 / P1 / P2 执行总报告 + 闭环检查 | `generator.gd`（洗牌 + 剪枝）、`diversity.py`、`logic_solver/` |
 | `p1-p2-report.md` | 已完成 | P1 逻辑求解器实现与判据、P2-0 挖空偏置修复、P2-1 连通性剪枝与 gf 口径，含 300 关前后对比 | 同上；gf 口径已由 `solver.gd` 固化 |
 | `diversity-conclusion.md` | 已完成 | P0 多样性结论：位置 Jaccard 0.6589 属边缘分布假警报，线索空间偏置属实现回归 | 结论已固化进 `verify_generation_distribution.gd` 的 11 项断言 |
