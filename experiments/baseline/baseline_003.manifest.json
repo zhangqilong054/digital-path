@@ -1,0 +1,20 @@
+{
+  "config_hash": "820484dbd9ee18096b2fa8a634e083eecfe8350140641b77a17f8cdf62505416",
+  "created_at": "2026-12-05T07:18:15",
+  "experiment_id": "baseline_003",
+  "generator": "gdscript",
+  "git_commit": "cb981603369fd5ff459d5bb725a8b952ee684388",
+  "godot_version": "4.7.2-stable (official)",
+  "grid": [
+    10,
+    10
+  ],
+  "instrumented": true,
+  "sample_count": 300,
+  "schema_version": 1,
+  "seed_start": 100000,
+  "seed_step": 1,
+  "target_clues": 60,
+  "generator_version": "p2-carve-shuffle-connected",
+  "source_note": "生成时工作区含未提交的 carve 洗牌 + 连通性剪枝改动，manifest.git_commit(cb98160) 不含该改动；generator_version 标识实际生成代码。提交后以新 HEAD 为准。"
+}

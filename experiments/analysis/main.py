@@ -209,12 +209,24 @@ def main() -> None:
         "gf_vs_backtracks_final": pearson(gf, series("backtracks_final")),
         "backtracks_vs_nodes": pearson(series("backtracks_final"), series("solver_nodes_final")),
     }
+    # gf 口径标注随基线版本变化：baseline_003 起接入连通性剪枝，与 Node 版同口径。
+    # baseline_001/002 无剪枝，保留旧标注；这样重跑旧基线不产生漂移。
+    exp_id = str(manifest.get("experiment_id", ""))
+    if exp_id == "baseline_003":
+        gf_note = (
+            "改造后按 trial_nodes_final / 空格数计算（与 tools/gen-levels.mjs 的 nodes 同口径）；"
+            "baseline_003 已接入连通性剪枝，绝对值可直接与 README 的 Node 版 6/12 难度阈值比较。"
+        )
+    else:
+        gf_note = (
+            "改造后按 trial_nodes_final / 空格数计算（计数规则与 tools/gen-levels.mjs 的 nodes 一致）；"
+            "但 GDScript 求解器没有连通性剪枝，绝对值仍不可直接与 README 的 Node 版难度阈值比较。"
+            "基准快照无 trial_nodes_final，回退用 solver_nodes_final，仅作分布参考。"
+        )
     summary = {
         "manifest": manifest,
         "metric_notes": {
-            "gf": "改造后按 trial_nodes_final / 空格数计算（计数规则与 tools/gen-levels.mjs 的 nodes 一致）；"
-                  "但 GDScript 求解器没有连通性剪枝，绝对值仍不可直接与 README 的 Node 版难度阈值比较。"
-                  "基准快照无 trial_nodes_final，回退用 solver_nodes_final，仅作分布参考。",
+            "gf": gf_note,
             "clue_gap": "clue_gap_mean 在本实验固定为 1.678（60 个线索且必含 1 与 100 时等于 (100-1)/59），"
                         "是退化常量，不能用于区分难度；改用 clue_gap_std / clue_gap_max。",
         },
@@ -240,7 +252,7 @@ def main() -> None:
             "generation_time_ms": describe([v / 1000 for v in series("generation_time_us")]),
         },
         "histograms": {
-            name: histogram(series(field))
+            name: histogram([v / 1000 for v in series(field)] if field == "generation_time_us" else series(field))
             for name, field in (
                 ("solver_nodes_final", "solver_nodes_final"),
                 ("gf", "gf"),

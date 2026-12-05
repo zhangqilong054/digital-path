@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Path 下一步实验方案（修订版 v2）：从「位置相似」到「体验相似」</title>
+<style>
+  :root{
+    --paper:#f7f3e8; --card:#fffdf6; --ink:#3b3026; --muted:#7b6e5d;
+    --line:#ded2b8; --accent:#b4532a; --accent2:#2f6d5a; --warn:#a33a2b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px 64px;background:var(--paper);color:var(--ink);
+    font:15px/1.75 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+  .wrap{max-width:980px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  h2{font-size:19px;margin:34px 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  h3{font-size:16px;margin:20px 0 8px;color:var(--accent2)}
+  p{margin:8px 0}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:18px 22px;margin:14px 0;box-shadow:0 1px 2px rgba(80,60,30,.05)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+  .kpi b{display:block;font-size:22px;color:var(--accent);line-height:1.3}
+  .kpi span{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;background:var(--card);font-size:14px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f0e8d4;font-weight:600;white-space:nowrap}
+  code{font-family:Consolas,"SF Mono",monospace;background:#efe7d5;padding:1px 5px;border-radius:4px;font-size:13px}
+  pre{background:#2f2a24;color:#f2ead8;padding:14px 16px;border-radius:8px;overflow:auto;font-size:13px;line-height:1.6}
+  pre code{background:none;color:inherit;padding:0}
+  .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;margin-right:6px}
+  .p0{background:#f6d9cd;color:var(--warn)} .p1{background:#dcebe4;color:var(--accent2)}
+  .p2{background:#e8e1cf;color:var(--muted)}
+  .warn{border-left:4px solid var(--warn);background:#fdf1ec;padding:10px 14px;border-radius:0 8px 8px 0}
+  .ok{border-left:4px solid var(--accent2);background:#eef6f1;padding:10px 14px;border-radius:0 8px 8px 0}
+  ol,ul{padding-left:22px;margin:8px 0} li{margin:5px 0}
+  .small{font-size:13px;color:var(--muted)}
+  .strike{text-decoration:line-through;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Digital Path 下一步实验方案（修订版 v2）</h1>
+<div class="sub">路线图第一步（P0：修指标）详细执行方案 · 2026-12-05 · 基于 baseline_001（300 张 / 种子 100000–100299）<br>
+v2 修订：2026-12-05 14:55，仅修订本方案文档；<b>未执行 P0、未改任何分析代码、未生成新数据</b>。</div>
+
+<div class="grid">
+  <div class="kpi"><b>0.6589 ≈ 0.6582</b><span>实测位置 Jaccard vs 空间偏置零模型期望 —— 这才是「假警报」的正确证据</span></div>
+  <div class="kpi"><b>0.0050 = 平凡值</b><span>线索键值 Jaccard 等于随机期望，不可作为「题目不同」的判据</span></div>
+  <div class="kpi"><b>1 对</b><span>Top-K 预警命中的近似重复关卡（100156 / 100293）</span></div>
+  <div class="kpi"><b>0 处</b><span>main.py 分析逻辑改动量（P0 改为独立只读脚本）</span></div>
+</div>
+
+<h2>0. 范围与授权边界</h2>
+<div class="card">
+  <p><span class="tag p0">P0 本次执行</span>新建只读脚本 <code>experiments/analysis/diversity.py</code>，产出新指标到 <code>experiments/analysis/out-diversity/</code>。<b>不修改</b> <code>main.py</code> 的分析逻辑、<b>不碰</b> <code>scripts/core/</code>、不碰 M1 冻结基准、不重新生成关卡、不回写原始 JSONL。</p>
+  <p><span class="tag p1">P1 待授权</span>最小类人逻辑求解器（纯 Python 原型，四条规则）。</p>
+  <p><span class="tag p2">P2 待授权</span>修复 <code>carve()</code> 空间偏置（优先级最高）、求解器连通性剪枝、gf 口径统一、小样本玩家校准。</p>
+  <p class="small">非破坏性约定：新结果写入独立目录 <code>out-diversity/</code>，旧 <code>out/</code> 原样保留作对照；改动前已有 git 版本可作回滚点。直方图单位 bug 作为<b>独立两行修补</b>处理，不混入指标改造。</p>
+</div>
+
+<h3>v2 相对 v1 的修订清单</h3>
+<table>
+<tr><th>#</th><th>v1 写法</th><th>v2 修订</th><th>依据</th></tr>
+<tr><td>1</td><td>判据「路径 ≤ 位置 − 0.10」</td><td>替换为<b>空间偏置零模型检验</b>：0.6589 vs 0.6582</td><td>两个不同量纲的度量不能直接相减；零模型差 0.0007 才是证据</td></tr>
+<tr><td>2</td><td>键值 Jaccard 0.0050 →「题目实质不同」</td><td>改标为<b>平凡值 / 无效判据</b>，仅作描述</td><td>期望值 0.0049 ≈ 实测 0.0050，随机生成也会得到</td></tr>
+<tr><td>3</td><td>无离群点检查</td><td>新增 <b>Top-K 相似关卡对预警</b></td><td>seed 100156/100293 键值 0.2903 + 路径 0.623</td></tr>
+<tr><td>4</td><td>「位置偏置是自然解释」</td><td>改判为<b>GDScript 生成器相对 Node 版的回归</b></td><td>Node 池象限密度 0.59–0.61，GDScript 0.80/0.84/0.38/0.39</td></tr>
+<tr><td>5</td><td>端点漂移有定义无数据</td><td>补实测分布与判据</td><td>k=1/k=2 均值 4.862/5.33（最大 9），起点不集中</td></tr>
+<tr><td>6</td><td>判据分支二 ≥0.60</td><td>标记为<b>不可达分支</b>；「介于两者之间」明确定义</td><td>随机哈密顿路径边重合期望约 0.38</td></tr>
+<tr><td>7</td><td>改 <code>main.py</code> 60–100 行 + 合并重复写入</td><td>改为新建独立 <code>diversity.py</code>；重复写入合并<b>移出本次范围</b></td><td>预研已完成，改冻结分析器收益低、回归面大</td></tr>
+<tr><td>8</td><td>直方图 bug「只影响 edges」</td><td>补充说明 <b>min/max 同样受影响</b></td><td>33511.0 → 33.511，11746526.0 → 11746.526</td></tr>
+</table>
+
+<h2>1. 问题诊断：为什么要先修指标</h2>
+<div class="card">
+  <p>当前 <code>main.py:163</code> 计算的 Jaccard 基于 <code>clue_positions</code>，<b>只编码「哪些格有线索」，不编码「是什么数字」</b>。两张位置重合的关卡，只要线索数字不同，解路径与玩家看到的题目就完全不同。因此 0.6589 并不能直接说明「玩家体验重复」。</p>
+  <p>其 0.4286 的理论参照假设「从 100 格均匀独立随机选 60 格」，但本项目线索必须落在哈密顿路径上、1 必为线索、<code>carve()</code> 有挖空顺序偏好。项目自身已记录强空间偏置（上两象限线索密度 0.7963/0.8353，下两象限 0.3791/0.3893）——<b>位置偏置本身就足以推高 Jaccard</b>，无需假设「反复生成少数结构」。</p>
+
+  <h3>预研实测（2026-12-05，只读脚本，未改任何代码）—— v2 已独立复算，全部一致</h3>
+  <table>
+  <tr><th>指标</th><th>均值</th><th>中位数</th><th>最小</th><th>最大</th><th>v2 解读</th></tr>
+  <tr><td>位置 Jaccard</td><td>0.6589</td><td>0.6667</td><td>0.4815</td><td>0.8750</td><td>旧指标，由空间偏置推高</td></tr>
+  <tr><td><b>解路径边 Jaccard</b></td><td><b>0.2507</b></td><td>0.2375</td><td>0.0820</td><td>0.6500</td><td>路径层面未见系统性重复；但尾部有离群对</td></tr>
+  <tr><td><b>线索键值 Jaccard</b></td><td><b>0.0050</b></td><td>0.0000</td><td>0.0000</td><td>0.2903</td><td><span class="strike">题目实质不同</span> → <b>平凡值，无区分力</b>；最大值 0.2903 才是信号</td></tr>
+  </table>
+
+  <h3>判据修正：用零模型替代「路径 − 位置 ≥ 0.10」</h3>
+  <div class="warn"><b>v1 判据的逻辑缺陷：</b>位置 Jaccard（60 元素集合）与路径边 Jaccard（99 元素集合）基线不同，差值 0.4082 是度量属性，不是重复证据。「路径低、位置高」在带偏置的独立生成下必然出现。</div>
+  <p>正确做法：固定每格的线索边缘概率 <code>p_c = heatmap[c] / 300</code>，在独立抽样下 <code>E[J] = Σp_c² / (120 − Σp_c²)</code>。实测 <code>Σp_c² = 47.634</code>，得 <b>0.6582</b>，与实测 0.6589 差 0.0007 → 位置 Jaccard <b>完全由空间边缘分布解释</b>，无需假设「少数结构反复生成」。</p>
+
+  <h3>空间偏置的来源：不是游戏固有属性，而是 GDScript 实现回归</h3>
+  <table>
+  <tr><th>来源</th><th>关卡数</th><th>象限密度（TL/TR/BL/BR）</th><th>位置 Jaccard 均值</th></tr>
+  <tr><td>Node 版关卡池 <code>data/levels-pool.json</code></td><td>165</td><td>0.5905 / 0.6070 / 0.5959 / 0.6065</td><td>0.4295（≈ 均匀理论 0.4286）</td></tr>
+  <tr><td><b>GDScript baseline_001</b></td><td>300</td><td><b>0.7963 / 0.8353 / 0.3791 / 0.3893</b></td><td><b>0.6589</b></td></tr>
+  </table>
+  <p class="small">同为 10×10、60 线索、八方向 Hidato。Node 版分布均匀，GDScript 版上密下疏 —— 偏置来自 <code>carve()</code> 挖空顺序偏好，是可在 P2 修复的实现问题。</p>
+
+  <h3>键值 Jaccard 0.0050 为什么是平凡值</h3>
+  <p>两关在同一格都有线索时，数字相同的条件概率只有 <b>1.23%</b>（26318 / 2134515）；代入边缘分布得期望 Jaccard ≈ <b>0.0049</b>，与实测 0.0050 一致。也就是说，<b>任何随机生成的关卡对都会得到约 0.005</b>，它无法区分「题目实质不同」与「题目实质相同」。真正有意义的是上表的<b>最大值 0.2903</b>。</p>
+
+  <h3>Top-K 近似重复关卡（新增检查项）</h3>
+  <table>
+  <tr><th>种子对</th><th>键值 Jaccard</th><th>路径边 Jaccard</th><th>判定</th></tr>
+  <tr><td><b>100156 / 100293</b></td><td><b>0.2903</b>（27/93）</td><td><b>0.6230</b></td><td><b>近似重复，建议人工复核</b></td></tr>
+  <tr><td>100054 / 100150</td><td>0.1765</td><td><b>0.6500</b></td><td>路径高度重合，数字不同</td></tr>
+  <tr><td>100064 / 100174</td><td>0.0084</td><td>0.6230</td><td>路径高度重合，数字完全不同</td></tr>
+  </table>
+
+  <div class="ok"><b>v2 结论（拆成两条，不再一刀切撤销）：</b><br>
+  ① <b>题目数字 / 解路径重复性：无系统警报</b> —— 撤销 ChatGPT 的「先做 300 关聚类」建议，可直接进入 P1。<br>
+  ② <b>线索空间分布：有警报</b> —— 上密下疏是 GDScript 相对 Node 版的回归，需在 P2 修 <code>carve()</code> 并另立 baseline_002。<br>
+  P0 仍建议执行，用于把上述证据固化进可复现的独立脚本。</div>
+</div>
+
+<h2>2. 新增指标定义</h2>
+<table>
+<tr><th>指标</th><th>定义</th><th>回答的问题</th><th>判据状态</th></tr>
+<tr><td>位置 Jaccard（现状）</td><td><code>|Pₐ∩Pᵦ| / |Pₐ∪Pᵦ|</code>，P = 线索格集合</td><td>哪些格有线索是否重复</td><td>必须与零模型 0.6582 对照，不能与路径 Jaccard 相减</td></tr>
+<tr><td><b>解路径边 Jaccard</b></td><td><code>|Eₐ∩Eᵦ| / |Eₐ∪Eᵦ|</code>，E = {(pos[k], pos[k+1])} 无向边，k=1..99</td><td>玩家要连出的路径是否重复</td><td>看 Top-K 离群对，不看均值单独下结论</td></tr>
+<tr><td>线索键值 Jaccard</td><td><code>|Mₐ∩Mᵦ| / |Mₐ∪Mᵦ|</code>，M = {(c, clues[c]) | clues[c]≠0}</td><td>玩家看到的题目是否重复</td><td><b>无效判据</b>（平凡值 ≈0.005），仅作描述与离群对排序</td></tr>
+<tr><td>端点位置漂移</td><td>对 k∈{1,2,99,100} 统计 <code>chebyshev(posₐ[k], posᵦ[k])</code></td><td>推理起点是否总在同一区域</td><td>实测 k=1 均值 4.862 / k=2 5.33 / k=99 3.788 / k=100 3.764（最大 9）→ <b>起点不集中，无警报</b></td></tr>
+<tr><td><b>空间偏置零模型</b>（新增）</td><td><code>Σp_c² / (120 − Σp_c²)</code>，<code>p_c = heatmap[c] / N</code></td><td>位置 Jaccard 是否可由边缘分布完全解释</td><td>|实测 − 零模型| &lt; 0.02 → 偏置解释成立</td></tr>
+<tr><td><b>Top-K 相似对</b>（新增）</td><td>按 (键值 Jaccard, 路径边 Jaccard) 双键降序取前 10 对</td><td>玩家实际可能撞上的近似重复关卡</td><td>键值 &gt; 0.25 且路径 &gt; 0.60 → 人工复核（实测命中 1 对）</td></tr>
+</table>
+<p class="small">44850 对（C(300,2)），每对 99 条边 / 60 个键值的集合运算，Python 标准库秒级完成，无需第三方依赖。</p>
+
+<h2>3. 文件级改动清单</h2>
+<table>
+<tr><th>文件</th><th>改动</th><th>风险</th></tr>
+<tr><td><code>experiments/analysis/diversity.py</code><b>（新建，只读）</b></td>
+  <td>读取 JSONL + manifest，计算三项 Jaccard、端点漂移、零模型期望、Top-10 相似对；输出 <code>diversity.json</code> 与 <code>similar_pairs.json</code></td><td>无：不写回任何既有文件</td></tr>
+<tr><td><code>experiments/analysis/main.py</code></td>
+  <td><b>仅两行</b>：第 249 行 <code>histogram(series("generation_time_us"))</code> → <code>histogram([v/1000 for v in series("generation_time_us")])</code>。作为独立修补，与指标改造分开验证</td><td>低：<code>min/max</code> 与 <code>edges</code> 会同步变化（33511.0→33.511、11746526.0→11746.526），<code>distributions</code> 不受影响</td></tr>
+<tr><td><code>experiments/analysis/out-diversity/</code></td><td>新目录存放全部新产出；旧 <code>out/</code> 保留</td><td>无</td></tr>
+<tr><td><code>experiments/analysis/main.py</code>（154/183 行重复写入）</td><td><b>移出本次范围</b>，另立独立清理任务（合并时需把 <code>jaccard_mean</code> 计算从 182 行前移，不是"零风险"）</td><td>—</td></tr>
+<tr><td><code>experiments/reports/next-step-plan.html</code></td><td>本方案文档（v2 修订）</td><td>无</td></tr>
+</table>
+<div class="warn"><b>实现要点：</b>集合运算在 <code>diversity.py</code> 内直接基于 <code>records</code> 计算，<b>不要</b>把边集合写进 <code>derived.jsonl</code>（300×99 条边会让文件膨胀且无必要）。<code>derive()</code> 与 <code>main.py</code> 的分析逻辑保持现状。</div>
+
+<h2>4. 执行步骤（P0）</h2>
+<ol>
+<li><b>S1 备份与基线留档</b>：<code>git status</code> 确认工作区状态；复制 <code>experiments/analysis/out/summary.json</code> 为对照；记录基线 <code>jaccard_mean=0.6589</code>、<code>jaccard.median=0.6667</code>、直方图 edges 起点 33511.0。</li>
+<li><b>S2 实现独立脚本</b>：按第 3 节新建 <code>diversity.py</code>，输出三项指标 + 端点漂移 + 零模型 + Top-10 相似对；<b>不改</b> <code>main.py</code> 分析逻辑。</li>
+<li><b>S3 跑批验证</b>：
+<pre><code>python experiments/analysis/diversity.py \
+  --input experiments/baseline/M1-after-20261205.jsonl \
+  --manifest experiments/baseline/M1-after-20261205.manifest.json \
+  --out experiments/analysis/out-diversity</code></pre>
+对照预研值：位置 0.6589 / 路径 0.2507 / 键值 0.0050 / 零模型 0.6582 / Top-1 对 100156-100293。<b>任一数值漂移即停止并复查</b>，不进入结论。</li>
+<li><b>S4 产出结论</b>：写入 <code>experiments/reports/diversity-conclusion.md</code>，按第 1 节<b>两条结论</b>分别给出判定（题目重复性 / 空间偏置），附 Top-10 相似对清单。</li>
+<li><b>S5 直方图补丁独立验证</b>：修复后重跑 <code>main.py --out experiments/analysis/out-v2</code>，逐字段对照 <code>out/</code> 与 <code>out-v2/</code>：<b>仅</b> <code>histograms.generation_time_ms</code> 的 <code>edges/min/max</code> 允许变化，其余所有既有数值必须完全一致；若漂移则回滚。</li>
+</ol>
+
+<h3>判据（事先固定，避免事后解释）</h3>
+<table>
+<tr><th>观测</th><th>判定</th><th>后续动作</th></tr>
+<tr><td>|位置 Jaccard − 零模型期望| &lt; 0.02 <b>（实测命中：0.6589 vs 0.6582）</b></td><td>0.6589 完全由空间边缘分布解释，不是「少数结构反复生成」</td><td>撤销「题目数字/路径多样性不足」警报，进入 P1</td></tr>
+<tr><td>Top-1 相似对键值 &gt; 0.25 且路径 &gt; 0.60 <b>（实测命中 1 对）</b></td><td>存在个别近似重复关卡</td><td>人工复核该对；不上升为全局警报</td></tr>
+<tr><td>端点漂移四端点均值均 &gt; 3 <b>（实测命中：3.76–5.33）</b></td><td>推理起点不集中</td><td>该项无警报</td></tr>
+<tr><td>位置 Jaccard 与零模型差 ≥ 0.02</td><td>存在超出边缘分布的额外结构重复</td><td>此时才做布局聚类，定位 <code>carve()</code> 的结构来源</td></tr>
+<tr><td><span class="strike">路径 Jaccard 均值 ≥ 0.60 且与位置接近</span></td><td><b>v1 遗留：不可达分支</b>（10×10 哈密顿路径边重合期望约 0.38），删除</td><td>—</td></tr>
+</table>
+
+<h2>5. P1 / P2 框架（本次不执行）</h2>
+<table>
+<tr><th>阶段</th><th>内容</th><th>验收标准（v2 明确阈值）</th></tr>
+<tr><td><b>P1</b> 最小逻辑求解器</td>
+  <td>新建 <code>experiments/logic_solver/</code>（纯 Python）：唯一候选、唯一位置、区间距离、双向推理四条规则；三态 <code>SOLVED/STUCK/INVALID</code>；推理日志</td>
+  <td>300 关跑通，输出纯逻辑可解率与 STUCK 率；与 <code>solver_nodes_final</code> 的 Spearman <b>ρ ≤ −0.3</b>（逻辑可解关卡应更省搜索节点）视为规则有效；否则检查规则实现。<b>口径固定</b>：基线快照无 <code>trial_nodes_final</code>，相关分析统一用 <code>solver_nodes_final</code></td></tr>
+<tr><td><b>P2-0</b> 修空间偏置（优先级最高）</td>
+  <td>定位并修正 <code>generator.gd:carve()</code> 的挖空顺序偏好，使象限密度回到 ≈0.60（对齐 Node 版）</td>
+  <td>300 张新快照象限密度四象限均落在 0.55–0.65；位置 Jaccard 接近 0.43。<b>必须另立 baseline_002</b>，不得覆盖 baseline_001</td></tr>
+<tr><td><b>P2-1</b> 校准与剪枝</td>
+  <td>给 <code>generator.gd:_solve()</code> 补 <code>connectedAfter</code> 连通性剪枝；统一 gf 口径；小样本玩家校准（10–20 关）</td>
+  <td>gf 口径统一方式二选一并写明：<b>(a)</b> 重生成带 <code>trial_nodes_final</code> 的快照后重算，或 <b>(b)</b> 在 <code>metric_notes</code> 中永久标注「不可与 Node 版 6/12 阈值比较」。剪枝改变生成结果，<b>必须另立 baseline_002</b></td></tr>
+</table>
+
+<h2>6. 风险与回退</h2>
+<table>
+<tr><th>风险</th><th>应对</th></tr>
+<tr><td>改分析代码导致既有指标漂移</td><td><code>main.py</code> 分析逻辑完全不改；新脚本只读；直方图补丁单独逐字段对照，任一漂移即回滚</td></tr>
+<tr><td>新指标计算量超预期</td><td>44850 对 × 99 边，Python 秒级；若异常则先用 40 关样本验证逻辑</td></tr>
+<tr><td>零模型假设不成立（线索间不独立）</td><td>零模型仅用于解释边缘分布，<b>不做显著性检验</b>；若差 ≥0.02 则如实报告「无法用偏置解释」并转聚类</td></tr>
+<tr><td>把平凡值 0.005 误当作多样性证据</td><td>方案已标注「无效判据」；结论文档必须引用零模型与 Top-K，不得单独引用 0.005</td></tr>
+<tr><td>P2 剪枝 / 修偏置破坏 M1 基线</td><td>另立 baseline_002 + 新 experiment_id，旧基线冻结不动</td></tr>
+<tr><td>判据阈值 0.02 / 0.25 / 0.60 缺乏理论依据</td><td>这些是预设的工程判据（非认知结论）；若结果贴近阈值，如实报告「无法判定」而非强行归类</td></tr>
+</table>
+
+<div class="card small">
+  <b>一句话总结（v2）：</b>预研三项指标已复算确认。0.6589 与零模型 0.6582 几乎相同，说明它<b>完全由线索边缘分布解释</b>；键值 Jaccard 0.0050 是平凡值，不能证明题目不同。正确结论是：<b>题目数字/路径无系统多样性警报（但有 1 对近似重复需复核），线索空间分布是 GDScript 相对 Node 版的实现回归，列为 P2-0 修复</b>。P0 只做独立只读脚本固化证据 + 直方图两行补丁；重心随后转向 P1 类人逻辑求解器。
+</div>
+
+</div>
+</body>
+</html>

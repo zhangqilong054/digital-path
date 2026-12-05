@@ -1,0 +1,73 @@
+{
+  "source": "baseline_002.jsonl",
+  "sample_count": 300,
+  "pair_count": 44850,
+  "jaccard": {
+    "position": {
+      "min": 0.2765957446808511,
+      "mean": 0.4299,
+      "median": 0.42857142857142855,
+      "p90": 0.48148148148148145,
+      "max": 0.6216216216216216
+    },
+    "path_edges": {
+      "min": 0.08196721311475409,
+      "mean": 0.2507,
+      "median": 0.2375,
+      "p90": 0.3469387755102041,
+      "max": 0.65
+    },
+    "key_values": {
+      "min": 0.0,
+      "mean": 0.0037,
+      "median": 0.0,
+      "p90": 0.008403361344537815,
+      "max": 0.15384615384615385
+    }
+  },
+  "endpoint_drift": {
+    "1": {
+      "min": 0.0,
+      "mean": 4.8623,
+      "median": 5.0,
+      "p90": 8.0,
+      "max": 9.0
+    },
+    "2": {
+      "min": 0.0,
+      "mean": 5.33,
+      "median": 5.0,
+      "p90": 9.0,
+      "max": 9.0
+    },
+    "99": {
+      "min": 0.0,
+      "mean": 3.7885,
+      "median": 4.0,
+      "p90": 6.0,
+      "max": 9.0
+    },
+    "100": {
+      "min": 0.0,
+      "mean": 3.7643,
+      "median": 4.0,
+      "p90": 6.0,
+      "max": 9.0
+    }
+  },
+  "zero_model": {
+    "sum_p_squared": 36.0821,
+    "expected_jaccard": 0.43,
+    "observed_jaccard": 0.4299,
+    "delta": -0.0001,
+    "threshold": 0.02,
+    "verdict": "由边缘分布解释"
+  },
+  "key_value_trivial": {
+    "shared_cells": 1614696,
+    "shared_keys": 19330,
+    "conditional_probability": 0.011971,
+    "expected_jaccard": 0.0036,
+    "note": "键值 Jaccard ≈ 平凡期望，不能单独作为多样性证据；仅用于 Top-K 排序"
+  }
+}

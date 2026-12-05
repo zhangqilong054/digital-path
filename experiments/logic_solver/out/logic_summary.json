@@ -1,0 +1,31 @@
+{
+  "source": "M1-after-20261205.jsonl",
+  "sample_count": 300,
+  "status_counts": {
+    "SOLVED": 65,
+    "STUCK": 235,
+    "INVALID": 0
+  },
+  "solved_rate": 0.2167,
+  "stuck_rate": 0.7833,
+  "correlations": {
+    "solved_binary_vs_solver_nodes": 0.0534,
+    "solved_binary_vs_backtracks": 0.0492,
+    "steps_vs_nodes_within_solved": 0.2318,
+    "basis": "solver_nodes_final（基线快照无 trial_nodes_final）"
+  },
+  "criterion": "rho(solved_binary, solver_nodes) <= -0.3 视为规则有效",
+  "verdict": "规则未达判据，需检查规则实现或样本",
+  "rule_usage": {
+    "R0_ADJACENCY_PROPAGATION": 14520,
+    "R4_BIDIRECTIONAL": 0,
+    "R3_INTERVAL_DISTANCE": 4611,
+    "R2_UNIQUE_POSITION": 5526,
+    "R1_UNIQUE_CANDIDATE": 3965
+  },
+  "steps_distribution": {
+    "mean": 95.41,
+    "median": 97.0,
+    "max": 116
+  }
+}

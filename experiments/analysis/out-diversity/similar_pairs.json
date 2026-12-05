@@ -1,0 +1,76 @@
+{
+  "criteria": "键值 Jaccard > 0.25 且 路径边 Jaccard > 0.60 → 人工复核",
+  "alert_count": 1,
+  "top_pairs": [
+    {
+      "seed_a": 100156,
+      "seed_b": 100293,
+      "key_jaccard": 0.2903,
+      "path_jaccard": 0.623,
+      "position_jaccard": 0.7647
+    },
+    {
+      "seed_a": 100193,
+      "seed_b": 100258,
+      "key_jaccard": 0.25,
+      "path_jaccard": 0.4776,
+      "position_jaccard": 0.6438
+    },
+    {
+      "seed_a": 100231,
+      "seed_b": 100232,
+      "key_jaccard": 0.2,
+      "path_jaccard": 0.5,
+      "position_jaccard": 0.6667
+    },
+    {
+      "seed_a": 100053,
+      "seed_b": 100212,
+      "key_jaccard": 0.2,
+      "path_jaccard": 0.4559,
+      "position_jaccard": 0.7647
+    },
+    {
+      "seed_a": 100083,
+      "seed_b": 100165,
+      "key_jaccard": 0.1881,
+      "path_jaccard": 0.5968,
+      "position_jaccard": 0.7391
+    },
+    {
+      "seed_a": 100209,
+      "seed_b": 100221,
+      "key_jaccard": 0.1881,
+      "path_jaccard": 0.5349,
+      "position_jaccard": 0.6
+    },
+    {
+      "seed_a": 100171,
+      "seed_b": 100205,
+      "key_jaccard": 0.1881,
+      "path_jaccard": 0.4776,
+      "position_jaccard": 0.6667
+    },
+    {
+      "seed_a": 100054,
+      "seed_b": 100150,
+      "key_jaccard": 0.1765,
+      "path_jaccard": 0.65,
+      "position_jaccard": 0.8462
+    },
+    {
+      "seed_a": 100190,
+      "seed_b": 100208,
+      "key_jaccard": 0.1765,
+      "path_jaccard": 0.4559,
+      "position_jaccard": 0.7143
+    },
+    {
+      "seed_a": 100110,
+      "seed_b": 100189,
+      "key_jaccard": 0.1765,
+      "path_jaccard": 0.4348,
+      "position_jaccard": 0.7143
+    }
+  ]
+}

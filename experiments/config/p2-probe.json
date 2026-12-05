@@ -1,0 +1,15 @@
+{
+  "experiment_id": "p2_probe",
+  "generator": "gdscript",
+  "grid_width": 10,
+  "grid_height": 10,
+  "clues_target": 60,
+  "sample_count": 20,
+  "seed_start": 100000,
+  "seed_step": 1,
+  "solver_budget": 300000,
+  "path_budget": 400000,
+  "generator_version": "p2-carve-shuffle",
+  "output_format": "jsonl",
+  "schema_version": 1
+}

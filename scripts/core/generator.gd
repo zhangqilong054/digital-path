@@ -88,7 +88,8 @@ static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, b
 		cell_of[v] = c
 		num_of[c] = v
 	var state: Array = [0, 0, false, 0, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes
-	_solve(2, n, nb, num_of, cell_of, limit, state, budget)
+	var conn: Dictionary = _build_conn_state(n, clue_at, num_of)
+	_solve(2, n, nb, num_of, cell_of, limit, state, budget, conn)
 	var res: Dictionary = {"count": state[0], "nodes": state[1], "exhausted": state[2],
 		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5],
 		"trial_nodes": state[6]}
@@ -108,7 +109,64 @@ static func _note_solve(stats: Dictionary, res: Dictionary) -> void:
 
 
 ## 返回 true 表示「停止搜索」（达到 limit / 预算耗尽 / 提前截断），false 表示继续。
-static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int) -> bool:
+## 连通性剪枝状态：later_count[k] = 数字 >= k 的线索个数；seen/queue 为 BFS 复用缓冲。
+static func _build_conn_state(n: int, clue_at: Array, num_of: Array) -> Dictionary:
+	var later: Array = []
+	later.resize(n + 2)
+	later[n + 1] = 0
+	# clue_at 是「格 -> 数字」；later[k] 按数字统计数字 >= k 的线索个数
+	var is_clue: Array = []
+	is_clue.resize(n + 1)
+	is_clue.fill(false)
+	for c in range(n):
+		var v: int = int(clue_at[c])
+		if v > 0 and v <= n:
+			is_clue[v] = true
+	for k in range(n, 0, -1):
+		later[k] = int(later[k + 1]) + (1 if is_clue[k] else 0)
+	var seen: Array = []
+	seen.resize(n)
+	seen.fill(0)
+	var queue: Array = []
+	queue.resize(n)
+	return {"later": later, "seen": seen, "queue": queue, "stamp": 0}
+
+
+## 落子 k 在 c 后的连通性必要条件（与 Node 版 gen-levels.mjs:connectedAfter 同口径）：
+## 从 c 出发沿「空格 + 数字 > k 的已占格」BFS，必须能到达
+## 「当前格 + 所有空格 + 数字 > k 的线索格」。
+static func _connected_after(c: int, k: int, n: int, nb: Array, num_of: Array, conn: Dictionary) -> bool:
+	conn["stamp"] = int(conn["stamp"]) + 1
+	var stamp: int = int(conn["stamp"])
+	var seen: Array = conn["seen"]
+	var queue: Array = conn["queue"]
+	var head: int = 0
+	var tail: int = 0
+	var cnt: int = 0
+	seen[c] = stamp
+	queue[tail] = c
+	tail += 1
+	cnt += 1
+	while head < tail:
+		var u: int = int(queue[head])
+		head += 1
+		for t in nb[u]:
+			var nv: int = int(num_of[t])
+			if (nv == 0 or nv > k) and int(seen[t]) != stamp:
+				seen[t] = stamp
+				queue[tail] = t
+				tail += 1
+				cnt += 1
+	var occupied_now: int = 0
+	for v in num_of:
+		if int(v) != 0:
+			occupied_now += 1
+	var empty: int = n - occupied_now
+	var need: int = 1 + empty + maxi(0, int(conn["later"][k + 1]))
+	return cnt == need
+
+
+static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int, conn: Dictionary = {}) -> bool:
 	if state[0] >= limit:
 		return true
 	if state[1] > budget:
@@ -127,7 +185,7 @@ static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, lim
 	if fixed != -1:
 		if not (fixed in nb[prev]):
 			return false
-		return _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget)
+		return _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn)
 	state[6] += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
 	var placed: int = 0
 	for nx in nb[prev]:
@@ -139,7 +197,9 @@ static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, lim
 		if placed > int(state[5]):
 			state[5] = placed
 		var before: int = int(state[0])
-		if _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget):
+		# 连通性剪枝：仅当 conn 有效时启用（count_solutions 总是构建）
+		var ok: bool = conn.is_empty() or _connected_after(nx, k, n, nb, num_of, conn)
+		if ok and _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn):
 			return true
 		if int(state[0]) == before:
 			state[3] += 1  # 子树没找到解：记一次失败分支
@@ -196,22 +256,33 @@ static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, fl
 	for k in range(path.size()):
 		clues[int(path[k])] = k + 1
 	var keep: int = int(path[0])
-	var links: Dictionary = _path_links(path, n)
-	for _pass in range(2):
+	# 与 Node 版 gen-levels.mjs 对齐：随机顺序挖空 + 4 passes。
+	# 原实现按 _adj_penalty 降序排序，初始全线索时 penalty 几乎全相等，
+	# 实际退化为按格子索引（行优先）顺序；配合 count<=floor 提前返回，
+	# 造成上方行先被挖空的结构性偏置（实测上两象限 0.80/0.84、下两象限 0.38/0.39）。
+	var order: Array = []
+	for c in range(n):
+		order.append(c)
+	for i in range(order.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp: Variant = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	var count: int = n
+	for _pass in range(4):
 		var changed: bool = false
-		var order: Array = []
-		for c in range(n):
-			if c != keep and int(clues[c]) != 0:
-				order.append(c)
-		order.sort_custom(func(a, b):
-			return _adj_penalty(a, clues, links) > _adj_penalty(b, clues, links))
 		for c in order:
-			if _clue_count(clues) <= floor_clues:
+			if count <= floor_clues:
 				return clues
+			if c == keep:
+				continue
 			var saved: int = int(clues[c])
+			if saved == 0:
+				continue
 			clues[c] = 0
 			var res: Dictionary = count_solutions(nb, n, clues, 2, budget, stats)
 			if int(res["count"]) == 1 and not bool(res["exhausted"]):
+				count -= 1
 				changed = true
 			else:
 				clues[c] = saved

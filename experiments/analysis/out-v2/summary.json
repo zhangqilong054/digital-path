@@ -1,0 +1,296 @@
+{
+  "manifest": {
+    "config_hash": "c7b2eeddb8da8a8c7c9940f6ffa9ffdf532a717c67bd99d350a936f736d8bf4d",
+    "created_at": "2026-12-05T03:06:21",
+    "experiment_id": "baseline_001",
+    "generator": "gdscript",
+    "git_commit": "dd581ceeca6e02c8e3aab71d620f46d1118c8e2f",
+    "godot_version": "4.7.2-stable (official)",
+    "grid": [
+      10,
+      10
+    ],
+    "instrumented": true,
+    "sample_count": 300,
+    "schema_version": 1,
+    "seed_start": 100000,
+    "seed_step": 1,
+    "target_clues": 60
+  },
+  "metric_notes": {
+    "gf": "改造后按 trial_nodes_final / 空格数计算（计数规则与 tools/gen-levels.mjs 的 nodes 一致）；但 GDScript 求解器没有连通性剪枝，绝对值仍不可直接与 README 的 Node 版难度阈值比较。基准快照无 trial_nodes_final，回退用 solver_nodes_final，仅作分布参考。",
+    "clue_gap": "clue_gap_mean 在本实验固定为 1.678（60 个线索且必含 1 与 100 时等于 (100-1)/59），是退化常量，不能用于区分难度；改用 clue_gap_std / clue_gap_max。"
+  },
+  "success_count": 300,
+  "failed_count": 0,
+  "validation_issue_count": 0,
+  "duplicate_group_count": 0,
+  "duplicate_row_count": 0,
+  "duplicate_rate": 0.0,
+  "jaccard_pair_count": 44850,
+  "jaccard_mean": 0.6589,
+  "jaccard": {
+    "min": 0.48148148148148145,
+    "mean": 0.6589,
+    "median": 0.6666666666666666,
+    "p90": 0.7142857142857143,
+    "max": 0.875
+  },
+  "distributions": {
+    "solver_nodes_final": {
+      "min": 367.0,
+      "mean": 8820.55,
+      "median": 5616.5,
+      "p90": 20347.0,
+      "max": 70633.0
+    },
+    "gf": {
+      "min": 3.675,
+      "mean": 90.8865,
+      "median": 57.375,
+      "p90": 200.85,
+      "max": 816.975
+    },
+    "backtracks_final": {
+      "min": 175.0,
+      "mean": 6017.94,
+      "median": 4029.0,
+      "p90": 13438.0,
+      "max": 47548.0
+    },
+    "max_branching_final": {
+      "min": 4.0,
+      "mean": 5.22,
+      "median": 5.0,
+      "p90": 6.0,
+      "max": 8.0
+    },
+    "clue_gap_std": {
+      "min": 0.675,
+      "mean": 1.014,
+      "median": 0.999,
+      "p90": 1.1708,
+      "max": 1.4195
+    },
+    "clue_gap_max": {
+      "min": 3.0,
+      "mean": 5.4533,
+      "median": 5.0,
+      "p90": 7.0,
+      "max": 10.0
+    },
+    "mean_clue_distance": {
+      "min": 4.3633,
+      "mean": 4.5597,
+      "median": 4.5599,
+      "p90": 4.6463,
+      "max": 4.7684
+    },
+    "attempts": {
+      "min": 1.0,
+      "mean": 1.06,
+      "median": 1.0,
+      "p90": 1.0,
+      "max": 3.0
+    },
+    "solver_nodes_total": {
+      "min": 21219.0,
+      "mean": 3397074.39,
+      "median": 3304661.0,
+      "p90": 6169981.0,
+      "max": 11078890.0
+    },
+    "generation_time_ms": {
+      "min": 33.511,
+      "mean": 3702.031,
+      "median": 3660.1315,
+      "p90": 6649.026,
+      "max": 11746.526
+    }
+  },
+  "histograms": {
+    "solver_nodes_final": {
+      "edges": [
+        367.0,
+        6222.5,
+        12078.0,
+        17933.5,
+        23789.0,
+        29644.5,
+        35500.0,
+        41355.5,
+        47211.0,
+        53066.5,
+        58922.0,
+        64777.5,
+        70633.0
+      ],
+      "counts": [
+        161,
+        69,
+        32,
+        20,
+        6,
+        5,
+        1,
+        2,
+        2,
+        0,
+        0,
+        2
+      ],
+      "min": 367.0,
+      "max": 70633.0
+    },
+    "gf": {
+      "edges": [
+        3.675,
+        71.45,
+        139.225,
+        207.0,
+        274.775,
+        342.55,
+        410.325,
+        478.1,
+        545.875,
+        613.65,
+        681.425,
+        749.2,
+        816.975
+      ],
+      "counts": [
+        173,
+        65,
+        32,
+        13,
+        5,
+        4,
+        3,
+        3,
+        0,
+        1,
+        0,
+        1
+      ],
+      "min": 3.675,
+      "max": 816.975
+    },
+    "backtracks_final": {
+      "edges": [
+        175.0,
+        4122.75,
+        8070.5,
+        12018.25,
+        15966.0,
+        19913.75,
+        23861.5,
+        27809.25,
+        31757.0,
+        35704.75,
+        39652.5,
+        43600.25,
+        47548.0
+      ],
+      "counts": [
+        151,
+        79,
+        33,
+        15,
+        7,
+        6,
+        4,
+        0,
+        0,
+        3,
+        0,
+        2
+      ],
+      "min": 175.0,
+      "max": 47548.0
+    },
+    "clue_gap_std": {
+      "edges": [
+        0.675,
+        0.737,
+        0.7991,
+        0.8611,
+        0.9232,
+        0.9852,
+        1.0473,
+        1.1093,
+        1.1713,
+        1.2334,
+        1.2954,
+        1.3575,
+        1.4195
+      ],
+      "counts": [
+        2,
+        7,
+        16,
+        35,
+        71,
+        61,
+        48,
+        32,
+        13,
+        10,
+        1,
+        4
+      ],
+      "min": 0.675,
+      "max": 1.4195
+    },
+    "generation_time_ms": {
+      "edges": [
+        33.511,
+        1009.5956,
+        1985.6802,
+        2961.7647,
+        3937.8493,
+        4913.9339,
+        5890.0185,
+        6866.1031,
+        7842.1877,
+        8818.2722,
+        9794.3568,
+        10770.4414,
+        11746.526
+      ],
+      "counts": [
+        48,
+        25,
+        51,
+        41,
+        52,
+        36,
+        17,
+        16,
+        4,
+        8,
+        1,
+        1
+      ],
+      "min": 33.511,
+      "max": 11746.526
+    }
+  },
+  "coverage": {
+    "row_coverage_mean": 0.995,
+    "column_coverage_mean": 1.0,
+    "quadrant_density_mean": [
+      0.7963,
+      0.8353,
+      0.3791,
+      0.3893
+    ]
+  },
+  "correlations": {
+    "gf_vs_clue_gap_std": 0.0862,
+    "gf_vs_clue_gap_max": 0.0658,
+    "gf_vs_mean_clue_distance": -0.07,
+    "gf_vs_jaccard_mean": -0.0183,
+    "gf_vs_backtracks_final": 0.9578,
+    "backtracks_vs_nodes": 0.9677
+  }
+}
