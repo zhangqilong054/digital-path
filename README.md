@@ -210,8 +210,10 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 
 - **界面零资源**：HUD 与棋盘全部 `_draw` 自绘，没有 UI 场景与图片拼接，改样式只改代码。
 - **布局是纯函数**：`layout.gd` 只吃可用宽高与网格尺寸，返回所有坐标，因此能在 headless 里断言「按钮不压棋盘」「面板不出屏」。
-- **平台能力收口**：文件存储、音频播放、`Input.vibrate_handheld` 只出现在 `platform.gd`，换平台只改这一个文件。
-- **音频运行时合成**：6 种短音与 7.4 秒循环背景音乐都用 PCM 现场生成，仓库里没有任何音频资源。
+- **平台能力收口**：文件存储与 `Input.vibrate_handheld` 只在 `platform.gd`；音频播放全部在 `scripts/audio/audio_manager.gd`，
+  两者互不依赖，由 `game_controller` 推入设置。换平台只需替换 `platform.gd`。
+- **音频两层**：6 种短音仍是运行时合成的 `AudioStreamWAV`（22.05 kHz / 16 bit / 单声道）；
+  背景音乐是仓库内唯一的音频资源 `assets/audio/music/bgm_main.ogg`（170.5 s 无缝循环，接缝在素材里烘焙）。
 - **生成即校验**：后台生成的关卡必须通过唯一解计数才会入池，测试里也直接断言生成结果的解数。
 
 ## 已知限制

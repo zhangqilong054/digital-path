@@ -228,10 +228,15 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3466 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3501 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd
+
+# 音频资源 / 双总线 / 音量映射 / duck（24 项断言，无需音频设备）
+"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+  --headless --path "E:/app/games/digital-path" \
+  --script res://tools/tests/verify_audio.gd
 
 # 主场景运行 120 帧后退出；-- 后可带调试参数（如 -- --level=10 --board=2 --debug）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
