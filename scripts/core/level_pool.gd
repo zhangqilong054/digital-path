@@ -10,8 +10,7 @@
 extends RefCounted
 
 const Generator = preload("res://scripts/core/generator.gd")
-
-const POOL_SIZE := 5
+const Rules = preload("res://scripts/core/rules.gd")
 
 var _ready: Array = []      # 就绪棋盘（主线程独占）
 var _backlog: Array = []    # 离线预生成关卡（主线程独占）
@@ -42,14 +41,6 @@ func setup(w: int, h: int, clues_target: int, backlog: Array, target_difficulty:
 ## 池中当前可取的棋盘数
 func count() -> int:
 	return _ready.size()
-
-
-## 后台已生成、尚未入池的数量
-func pending_count() -> int:
-	_mutex.lock()
-	var n: int = _pending.size()
-	_mutex.unlock()
-	return n
 
 
 ## 已实时生成的关卡数（用于统计/回归）
@@ -84,16 +75,16 @@ func stop() -> void:
 # ---------- 内部 ----------
 
 func _fill_from_backlog() -> void:
-	while _ready.size() < POOL_SIZE and not _backlog.is_empty():
+	while _ready.size() < Rules.POOL_SIZE and not _backlog.is_empty():
 		var lv: Variant = _backlog.pop_front()
 		if typeof(lv) == TYPE_DICTIONARY:
 			_ready.append(lv)
 
 
 func _pump() -> void:
-	if _ready.size() < POOL_SIZE:
+	if _ready.size() < Rules.POOL_SIZE:
 		_fill_from_backlog()
-	if _ready.size() < POOL_SIZE:
+	if _ready.size() < Rules.POOL_SIZE:
 		_maybe_start_worker()
 
 
@@ -109,7 +100,7 @@ func _poll() -> void:
 		if typeof(lv) != TYPE_DICTIONARY:
 			continue
 		_generated += 1
-		if _ready.size() < POOL_SIZE:
+		if _ready.size() < Rules.POOL_SIZE:
 			_ready.append(lv)
 		else:
 			_backlog.append(lv)
@@ -121,7 +112,7 @@ func _poll() -> void:
 func _maybe_start_worker() -> void:
 	if _thread != null or _stop:
 		return
-	if _ready.size() >= POOL_SIZE:
+	if _ready.size() >= Rules.POOL_SIZE:
 		return
 	_thread = Thread.new()
 	var err: int = _thread.start(Callable(self, "_worker"))

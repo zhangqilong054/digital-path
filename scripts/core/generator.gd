@@ -8,7 +8,7 @@
 
 extends RefCounted
 
-const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
 const Solver = preload("res://scripts/core/solver.gd")
 const Difficulty = preload("res://scripts/core/difficulty.gd")
 
@@ -65,29 +65,12 @@ static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rn
 	return false
 
 
-# ---------- 解数计数（薄包装，实现见 solver.gd） ----------
+# ---------- 解数计数 ----------
 
 ## 返回 { count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes }
 ## 预算耗尽时 count 不可信，调用方应按「未证明」保守处理。
 static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
 	return Solver.count_solutions(nb, n, clue_at, limit, budget, stats, w)
-
-
-## 兼容旧调用点与回归脚本；实现已迁到 solver.gd。
-static func _note_solve(stats: Dictionary, res: Dictionary) -> void:
-	Solver.note_solve(stats, res)
-
-
-static func _build_conn_state(n: int, clue_at: Array, num_of: Array, w: int = 0) -> Dictionary:
-	return Solver.build_conn_state(n, clue_at, num_of, w)
-
-
-static func _connected_after(c: int, k: int, n: int, nb: Array, num_of: Array, conn: Dictionary) -> bool:
-	return Solver.connected_after(c, k, n, nb, num_of, conn)
-
-
-static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int, conn: Dictionary = {}) -> bool:
-	return Solver.solve_dfs(k, n, nb, num_of, cell_of, limit, state, budget, conn)
 
 
 # ---------- 线索分布 ----------
@@ -218,7 +201,7 @@ static func densify(w: int, n: int, clues: Array, path: Array, target: int, rng:
 ## target_difficulty > 0 时最多评估 MAX_CANDIDATES 个合法候选，返回档位最接近的一个。
 static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator, stats: Dictionary = {}, target_difficulty: int = 0) -> Dictionary:
 	var t0: int = Time.get_ticks_usec()
-	var grid: Dictionary = Board.build_grid(w, h)
+	var grid: Dictionary = Grid.build_grid(w, h)
 	var nb: Array = grid["nb"]
 	var n: int = int(grid["n"])
 	var floor_clues: int = maxi(2, clues_target - 4)

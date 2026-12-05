@@ -5,6 +5,9 @@
 extends SceneTree
 
 const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
+const Scoring = preload("res://scripts/core/scoring.gd")
+const Save = preload("res://scripts/core/save.gd")
 const Levels = preload("res://scripts/core/levels.gd")
 const Layout = preload("res://scripts/core/layout.gd")
 const Platform = preload("res://scripts/platform.gd")
@@ -183,7 +186,7 @@ func _verify_pool_levels() -> void:
 		return
 	var levels: Array = pack["levels"]
 	_check(levels.size() == 165, "关卡池 165 关，实际 %d" % levels.size())
-	var grid: Dictionary = Board.build_grid(int(pack["w"]), int(pack["h"]))
+	var grid: Dictionary = Grid.build_grid(int(pack["w"]), int(pack["h"]))
 	for i in range(levels.size()):
 		var lv: Dictionary = levels[i]
 		var b = Board.new(lv, grid)
@@ -221,7 +224,7 @@ func _verify_levels() -> void:
 	_check(int(pack["w"]) == 10 and int(pack["h"]) == 10, "棋盘 10x10")
 	var levels: Array = pack["levels"]
 	_check(levels.size() == 24, "关卡数 24，实际 %d" % levels.size())
-	var grid: Dictionary = Board.build_grid(10, 10)
+	var grid: Dictionary = Grid.build_grid(10, 10)
 
 	for i in range(levels.size()):
 		var lv: Dictionary = levels[i]
@@ -235,10 +238,10 @@ func _verify_levels() -> void:
 		_check(b.lock >= 0, "关卡 %d 有锁" % (i + 1))
 		for kc in b.keys:
 			_check(int(lv["clues"][kc]) == 0, "关卡 %d 钥匙在空格" % (i + 1))
-			_check(Board.cheb(grid, kc, b.lock) > 1, "关卡 %d 锁不贴钥匙" % (i + 1))
+			_check(Grid.cheb(grid, kc, b.lock) > 1, "关卡 %d 锁不贴钥匙" % (i + 1))
 		for a in range(3):
 			for c in range(a + 1, 3):
-				_check(Board.cheb(grid, b.keys[a], b.keys[c]) > 1, "关卡 %d 钥匙彼此不相邻" % (i + 1))
+				_check(Grid.cheb(grid, b.keys[a], b.keys[c]) > 1, "关卡 %d 钥匙彼此不相邻" % (i + 1))
 		for kc in b.keys:
 			_check(int(sol[kc]) < int(sol[b.lock]), "关卡 %d 钥匙解序早于锁" % (i + 1))
 
@@ -277,7 +280,7 @@ func _verify_reject_and_items() -> void:
 	var raw: Variant = JSON.parse_string(f.get_as_text())
 	f.close()
 	var lv: Dictionary = Levels.parse_level_pack(raw)["levels"][0]
-	var grid: Dictionary = Board.build_grid(10, 10)
+	var grid: Dictionary = Grid.build_grid(10, 10)
 	var b = Board.new(lv, grid)
 	var sol: Array = lv["solution"]
 	var missing: int = b.first_missing()
@@ -287,7 +290,7 @@ func _verify_reject_and_items() -> void:
 	_check(b.can_place(1, int(sol.find(2))) == Board.REJECT_TAKEN, "重复数字拒绝")
 	_check(b.can_place(101, 50) == Board.REJECT_RANGE, "越界拒绝")
 	var far: int = 99 if int(sol.find(missing)) != 99 else 98
-	if int(lv["clues"][far]) == 0 and not Board.are_adjacent(grid, far, int(sol.find(missing))):
+	if int(lv["clues"][far]) == 0 and not Grid.are_adjacent(grid, far, int(sol.find(missing))):
 		_check(b.can_place(missing, far) == Board.REJECT_NOT_NEAR, "不相邻拒绝")
 
 	# 锁：未收齐钥匙时拒绝，拿齐后放行
@@ -322,7 +325,7 @@ func _verify_segments_and_undo() -> void:
 	for v in [1, 9, 36]:
 		clues[sol.find(v)] = v
 	var lv: Dictionary = {"id": "synthetic", "difficulty": 1, "clues": clues, "solution": sol}
-	var grid: Dictionary = Board.build_grid(6, 6)
+	var grid: Dictionary = Grid.build_grid(6, 6)
 	var b = Board.new(lv, grid)
 	b.begin_stroke()
 	for k in range(2, 6):
@@ -365,30 +368,30 @@ func _verify_hint_stars_save() -> void:
 	f.close()
 	var pack: Dictionary = Levels.parse_level_pack(raw)
 	var lv: Dictionary = pack["levels"][0]
-	var b = Board.new(lv, Board.build_grid(10, 10))
+	var b = Board.new(lv, Grid.build_grid(10, 10))
 	var hint: Dictionary = Board.next_hint(b, lv["solution"])
 	_check(not hint.is_empty() and int(hint["number"]) == 2, "首步提示为 2")
 
-	_check(Board.target_seconds(1) == 150 and Board.target_seconds(2) == 240 and Board.target_seconds(3) == 330,
+	_check(Scoring.target_seconds(1) == 150 and Scoring.target_seconds(2) == 240 and Scoring.target_seconds(3) == 330,
 		"星级目标秒数")
-	_check(Board.stars_for(150.0, 0, 0, 1) == 3, "3★ 边界")
-	_check(Board.stars_for(240.0, 1, 1, 1) == 2, "2★ 边界")
-	_check(Board.stars_for(241.0, 2, 0, 1) == 1, "超出 2★ 边界为 1★")
-	_check(Board.stars_for(-5.0, -1, -1, 1) == 3, "负数输入按 0 处理")
+	_check(Scoring.stars_for(150.0, 0, 0, 1) == 3, "3★ 边界")
+	_check(Scoring.stars_for(240.0, 1, 1, 1) == 2, "2★ 边界")
+	_check(Scoring.stars_for(241.0, 2, 0, 1) == 1, "超出 2★ 边界为 1★")
+	_check(Scoring.stars_for(-5.0, -1, -1, 1) == 3, "负数输入按 0 处理")
 
-	var fresh: Dictionary = Board.parse_save(null, 24)
+	var fresh: Dictionary = Save.parse(null, 24)
 	_check(int(fresh["unlocked"]) == 0 and fresh["records"].is_empty(), "空存档")
-	_check(Board.parse_save("not json", 24)["unlocked"] == 0, "非法 JSON 回退新档")
-	_check(Board.parse_save("{\"version\":2}", 24)["unlocked"] == 0, "版本不符回退新档")
-	var good: Dictionary = Board.parse_save("{\"version\":1,\"unlocked\":99,\"records\":[{\"stars\":9,\"bestSeconds\":-3}]}", 24)
+	_check(Save.parse("not json", 24)["unlocked"] == 0, "非法 JSON 回退新档")
+	_check(Save.parse("{\"version\":2}", 24)["unlocked"] == 0, "版本不符回退新档")
+	var good: Dictionary = Save.parse("{\"version\":1,\"unlocked\":99,\"records\":[{\"stars\":9,\"bestSeconds\":-3}]}", 24)
 	_check(int(good["unlocked"]) == 23 and good["records"].size() == 1, "unlocked 夹取 / records 截断")
 	_check(int(good["records"][0]["stars"]) == 3 and float(good["records"][0]["bestSeconds"]) == 0.0,
 		"星级与用时夹取")
-	var updated: Dictionary = Board.record_result(good, 0, 1, 88.0, 24)
+	var updated: Dictionary = Save.record_result(good, 0, 1, 88.0, 24)
 	_check(int(updated["records"][0]["stars"]) == 3, "星级只升不降")
 	_check(float(updated["records"][0]["bestSeconds"]) == 0.0, "最佳用时只降不升")
 	_check(int(good["records"][0]["stars"]) == 3 and int(good["unlocked"]) == 23, "recordResult 不改入参")
-	var roundtrip: Dictionary = Board.parse_save(Board.serialize_save(updated), 24)
+	var roundtrip: Dictionary = Save.parse(Save.serialize(updated), 24)
 	_check(int(roundtrip["unlocked"]) == 23, "存档序列化往返")
 
 
@@ -674,7 +677,7 @@ func _verify_main_scene() -> void:
 		_check(clue_count == 60, "生成关卡线索数为 60，实际 %d" % clue_count)
 		_check(one_is_clue, "生成关卡把 1 设为线索")
 		var probe: Dictionary = Generator.count_solutions(
-			Board.build_grid(10, 10)["nb"], 100, gen_lv["clues"], 2, 400000)
+			Grid.build_grid(10, 10)["nb"], 100, gen_lv["clues"], 2, 400000)
 		_check(int(probe["count"]) == 1, "生成关卡唯一解，实际解数 %d" % int(probe["count"]))
 		_check(int(probe["backtracks"]) >= 0 and int(probe["max_branching"]) >= 1,
 			"求解统计就位：backtracks=%d max_branching=%d" % [int(probe["backtracks"]), int(probe["max_branching"])])

@@ -6,7 +6,7 @@
 extends Control
 
 const NPTheme = preload("res://scripts/ui/theme.gd")
-const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
 const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 
 const TEX_KEY := "res://assets/textures/key-v2.png"
@@ -39,8 +39,8 @@ func setup(g: Dictionary, cell: int) -> void:
 
 
 func cell_center(c: int) -> Vector2:
-	var x: int = Board.x_of(grid, c)
-	var y: int = Board.y_of(grid, c)
+	var x: int = Grid.x_of(grid, c)
+	var y: int = Grid.y_of(grid, c)
 	return Vector2((x + 0.5) * cell_size, (y + 0.5) * cell_size)
 
 

@@ -10,7 +10,8 @@
 extends SceneTree
 
 const Generator = preload("res://scripts/core/generator.gd")
-const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
+const Items = preload("res://scripts/core/items.gd")
 
 var _config: Dictionary = {}
 var _config_text: String = ""
@@ -173,8 +174,8 @@ func _make_record(seed: int, level: Dictionary, w: int, h: int, extra: Dictionar
 	var n: int = w * h
 	var clues: Array = level["clues"]
 	var solution: Array = level["solution"]
-	var grid: Dictionary = Board.build_grid(w, h)
-	var items: Dictionary = Board.derive_items(level, grid)
+	var grid: Dictionary = Grid.build_grid(w, h)
+	var items: Dictionary = Items.derive(level, grid)
 	var probe: Dictionary = Generator.count_solutions(grid["nb"], n, clues, 2, int(_config["solver_budget"]))
 	var clue_count: int = 0
 	for v in clues:

@@ -6,6 +6,7 @@ extends Control
 
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const Layout = preload("res://scripts/core/layout.gd")
+const Rules = preload("res://scripts/core/rules.gd")
 
 const TEX_HEART := "res://assets/textures/heart.png"
 const LIFE_PULSE_DUR := 0.26
@@ -27,9 +28,9 @@ var _progress_linked: int = 0
 var _progress_total: int = 100
 var _segments: Array = []
 
-var lives_current: int = 3
-var lives_total: int = 3
-var hint_remaining: int = 3
+var lives_current: int = Rules.MAX_ERRORS
+var lives_total: int = Rules.MAX_ERRORS
+var hint_remaining: int = Rules.HINT_BUDGET
 var sound_on: bool = true
 var music_on: bool = true
 var vibration_on: bool = true
@@ -161,11 +162,6 @@ func set_undo_enabled(enabled: bool) -> void:
 	queue_redraw()
 
 
-func set_sound_on(on: bool) -> void:
-	sound_on = on
-	queue_redraw()
-
-
 func set_settings(music: bool, sfx: bool, vibration: bool) -> void:
 	music_on = music
 	sound_on = sfx
@@ -208,8 +204,8 @@ func pulse_stars() -> void:
 func restore(state: Dictionary) -> void:
 	set_title(String(state.get("title", title)))
 	set_timer(float(state.get("seconds", 0.0)))
-	set_lives(int(state.get("lives", 3)), int(state.get("totalLives", 3)))
-	set_hint_count(int(state.get("hintRemaining", 3)))
+	set_lives(int(state.get("lives", Rules.MAX_ERRORS)), int(state.get("totalLives", Rules.MAX_ERRORS)))
+	set_hint_count(int(state.get("hintRemaining", Rules.HINT_BUDGET)))
 	set_settings(
 		bool(state.get("musicOn", true)),
 		bool(state.get("soundOn", true)),

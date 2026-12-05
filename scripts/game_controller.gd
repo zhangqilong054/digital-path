@@ -7,6 +7,9 @@
 extends Node
 
 const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
+const Scoring = preload("res://scripts/core/scoring.gd")
+const Rules = preload("res://scripts/core/rules.gd")
 const Levels = preload("res://scripts/core/levels.gd")
 const Layout = preload("res://scripts/core/layout.gd")
 const NPTheme = preload("res://scripts/ui/theme.gd")
@@ -20,11 +23,6 @@ const POOL_FILE := "res://data/levels-pool.json"
 const Generator = preload("res://scripts/core/generator.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
 const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
-const GEN_CLUES := 60
-const BACKLOG_LIMIT := 24
-const DESIGN_W := 720.0
-const MAX_ERRORS := 3
-const HINT_BUDGET := 3
 
 var _pack: Dictionary = {}
 var _grid: Dictionary = {}
@@ -54,7 +52,7 @@ var _timer_started: bool = false
 var _hud_tick: float = 0.0
 var _won: bool = false
 var _failed: bool = false
-var _lives: int = MAX_ERRORS
+var _lives: int = Rules.MAX_ERRORS
 var _hints_used: int = 0
 var _debug: bool = false       # --debug：生命与提示不消耗（调试用）
 var _board_index: int = 0      # --board N：静态包第 N 关的棋盘内容（1 起）
@@ -73,7 +71,7 @@ var _error_in_stroke: bool = false
 
 
 func _ready() -> void:
-	_grid = Board.build_grid(10, 10)
+	_grid = Grid.build_grid(10, 10)
 	_compute_layout()
 	_rng.randomize()
 
@@ -183,7 +181,7 @@ func _compute_layout() -> void:
 				bottom = 0.0
 	_insets = {"top": top, "bottom": bottom}
 	_layout = Layout.compute_hud_layout(
-		visible.x, h, int(_grid["w"]), int(_grid["h"]), _insets, DESIGN_W
+		visible.x, h, int(_grid["w"]), int(_grid["h"]), _insets, Layout.DESIGN_W
 	)
 
 
@@ -203,8 +201,8 @@ func _rebuild_view() -> void:
 	var p = Platform.get_instance()
 	_hud.restore({
 		"title": "第 %d 关" % _level_no, "seconds": _seconds,
-		"lives": _lives, "totalLives": MAX_ERRORS,
-		"hintRemaining": maxi(HINT_BUDGET - _hints_used, 0),
+		"lives": _lives, "totalLives": Rules.MAX_ERRORS,
+		"hintRemaining": maxi(Rules.HINT_BUDGET - _hints_used, 0),
 		"musicOn": p.is_music_on(), "soundOn": p.is_sound_on(), "vibrationOn": p.is_vibration_on(),
 		"stars": _hud.stars,
 		"nextVisible": _won and not _failed, "undoEnabled": _board != null and _board.can_undo(),
@@ -231,7 +229,7 @@ func _load_levels() -> void:
 		push_error("[digital-path] %s" % Levels.last_error())
 		return
 	if int(_pack["w"]) != int(_grid["w"]) or int(_pack["h"]) != int(_grid["h"]):
-		_grid = Board.build_grid(int(_pack["w"]), int(_pack["h"]))
+		_grid = Grid.build_grid(int(_pack["w"]), int(_pack["h"]))
 		_rebuild_view()
 
 	# 预生成池：静态 24 关 + data/levels-pool.json 的一部分。
@@ -245,10 +243,10 @@ func _load_levels() -> void:
 		elif int(pool_pack["w"]) == int(_pack["w"]) and int(pool_pack["h"]) == int(_pack["h"]):
 			var pool_levels: Array = pool_pack["levels"].duplicate()
 			pool_levels.shuffle()
-			backlog.append_array(pool_levels.slice(0, BACKLOG_LIMIT))
+			backlog.append_array(pool_levels.slice(0, Rules.BACKLOG_LIMIT))
 		backlog.shuffle()
 	_pool = LevelPool.new()
-	_pool.setup(int(_pack["w"]), int(_pack["h"]), GEN_CLUES, backlog)
+	_pool.setup(int(_pack["w"]), int(_pack["h"]), Rules.GEN_CLUES, backlog)
 	show_title()
 
 
@@ -327,7 +325,7 @@ func start_level_data(lv: Dictionary) -> void:
 	_hud.show_game()
 	_won = false
 	_failed = false
-	_lives = MAX_ERRORS
+	_lives = Rules.MAX_ERRORS
 	_hints_used = 0
 	_error_cell = -1
 	_error_in_stroke = false
@@ -341,11 +339,11 @@ func start_level_data(lv: Dictionary) -> void:
 	_press_consumed = false
 
 	_hud.hide_all()
-	_hud.set_lives(MAX_ERRORS, MAX_ERRORS)
+	_hud.set_lives(Rules.MAX_ERRORS, Rules.MAX_ERRORS)
 	_hud.set_title("第 %d 关" % _level_no)
 	_hud.show_next(false)
 	_hud.set_timer(0.0)
-	_hud.set_hint_count(HINT_BUDGET)
+	_hud.set_hint_count(Rules.HINT_BUDGET)
 	_hud.set_stars(0)
 	# 特殊关（第 5 的倍数关）：等差 / 倍数编号映射，逻辑层不变
 	_rule = SequenceRule.for_level_no(_level_no)
@@ -388,7 +386,7 @@ func do_undo() -> void:
 func do_hint() -> void:
 	if _at_title or _board == null or _pack.is_empty() or _won or _failed:
 		return
-	if _hints_used >= HINT_BUDGET:
+	if _hints_used >= Rules.HINT_BUDGET:
 		_hud.show_toast("提示次数已用完")
 		return
 	var hint: Dictionary = Board.next_hint(_board, _current_level["solution"])
@@ -397,14 +395,14 @@ func do_hint() -> void:
 		return
 	if _debug:
 		_hints_used = 0
-		_hud.set_hint_count(HINT_BUDGET)
+		_hud.set_hint_count(Rules.HINT_BUDGET)
 		_view.set_hint_target(int(hint["cell"]))
 		_hud.show_toast("提示：%d 在这里（调试模式不消耗）" % SequenceRule.display(int(hint["number"]), _rule))
 		Platform.get_instance().vibrate("light")
 		Platform.get_instance().play_sound("hint")
 		return
 	_hints_used += 1
-	_hud.set_hint_count(HINT_BUDGET - _hints_used)
+	_hud.set_hint_count(Rules.HINT_BUDGET - _hints_used)
 	_view.set_hint_target(int(hint["cell"]))
 	_hud.show_toast("提示：%d 在这里" % SequenceRule.display(int(hint["number"]), _rule))
 	Platform.get_instance().vibrate("light")
@@ -619,7 +617,7 @@ func _register_error(cell: int) -> void:
 		_redraw()
 		return
 	_lives = maxi(0, _lives - 1)
-	_hud.set_lives(_lives, MAX_ERRORS)
+	_hud.set_lives(_lives, Rules.MAX_ERRORS)
 	_hud.pulse_lives(_lives)
 	_view.pulse_cell(cell, "error")
 	Platform.get_instance().play_sound("error")
@@ -664,7 +662,7 @@ func _after_change() -> void:
 		var difficulty: int = int(_current_level.get("difficulty", 1))
 		_hud.set_title("第 %d 关 · 完成" % _level_no)
 		_hud.show_next(true)
-		var earn: int = Board.stars_for(_seconds, _hints_used, MAX_ERRORS - _lives, difficulty)
+		var earn: int = Scoring.stars_for(_seconds, _hints_used, Rules.MAX_ERRORS - _lives, difficulty)
 		_hud.set_stars(earn)
 		_view.celebrate()
 		_hud.pulse_stars()
@@ -698,7 +696,7 @@ func _sync_meta() -> void:
 	if _board == null:
 		return
 	var difficulty: int = int(_current_level.get("difficulty", 1))
-	var target: int = Board.target_seconds(difficulty)
+	var target: int = Scoring.target_seconds(difficulty)
 	# 随机关卡、不保存成绩，只显示当前局目标与道具状态
 	var upper: String = "3★ %s 内 · 钥匙 %d/%d · 锁%s" % [
 		NPTheme.fmt_time(target), int(_board.collected_keys()), int(_board.keys.size()),

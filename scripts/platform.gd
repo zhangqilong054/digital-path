@@ -1,10 +1,8 @@
-## 平台适配层：存储 / 音乐 / 音效 / 震动。
-## 业务层只通过 NPPlatform.get_instance() 访问平台能力，不直接碰具体平台 API。
-## 存档文件名避开 Windows 非法字符（':'），但逻辑 key 与 Cocos 版保持一致。
+## 平台适配层：音乐 / 音效 / 震动 / 三项设置持久化。
+## 业务层只通过 Platform.get_instance() 访问平台能力，不直接碰具体平台 API。
 
 extends RefCounted
 
-const SAVE_FILE := "user://number-path-progress-v1.json"
 const MUTED_FILE := "user://number-path-sound-muted.txt"
 const MUSIC_FILE := "user://number-path-music-on.txt"
 const VIBRATION_FILE := "user://number-path-vibration-on.txt"
@@ -46,25 +44,6 @@ func attach_player(player: AudioStreamPlayer) -> void:
 func attach_music_player(player: AudioStreamPlayer) -> void:
 	_music_player = player
 	_apply_music()
-
-
-func load_save(_key: String) -> String:
-	if not FileAccess.file_exists(SAVE_FILE):
-		return ""
-	var f := FileAccess.open(SAVE_FILE, FileAccess.READ)
-	if f == null:
-		return ""
-	var text: String = f.get_as_text()
-	f.close()
-	return text
-
-
-func save_save(_key: String, value: String) -> void:
-	var f := FileAccess.open(SAVE_FILE, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(value)
-	f.close()
 
 
 func is_muted() -> bool:

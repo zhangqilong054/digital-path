@@ -13,7 +13,7 @@
 
 extends RefCounted
 
-const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
 const Solver = preload("res://scripts/core/solver.gd")
 const LogicSolver = preload("res://scripts/core/logic_solver.gd")
 
@@ -67,7 +67,7 @@ static func reload_config(path: String = CONFIG_PATH) -> void:
 	_config = cfg
 
 
-## 评价一关。grid 可传 Board.build_grid 结果；缺省按 level.width/height 或平方根推断。
+## 评价一关。grid 可传 Grid.build_grid 结果；缺省按 level.width/height 或平方根推断。
 ## 配置不可用或输入非法时返回空字典（调用方按「无难度标签」兜底，而不是拿一个假档位）。
 static func evaluate(level: Dictionary, grid: Dictionary = {}) -> Dictionary:
 	var cfg: Dictionary = config()
@@ -108,7 +108,7 @@ static func compute_features(clues: Array, w: int, h: int, grid: Dictionary = {}
 		return {}
 	var gd: Dictionary = grid
 	if gd.is_empty():
-		gd = Board.build_grid(w, h)
+		gd = Grid.build_grid(w, h)
 	var n: int = int(gd["n"])
 	var nb: Array = gd["nb"]
 	var solver_cfg: Dictionary = model.get("solver", {})
@@ -203,10 +203,10 @@ static func _grid_of(level: Dictionary, clue_count: int) -> Dictionary:
 		var w0: int = int(level["width"])
 		var h0: int = int(level["height"])
 		if w0 > 0 and h0 > 0 and w0 * h0 == clue_count:
-			return Board.build_grid(w0, h0)
+			return Grid.build_grid(w0, h0)
 	var side: int = int(round(sqrt(float(clue_count))))
 	if side > 0 and side * side == clue_count:
-		return Board.build_grid(side, side)
+		return Grid.build_grid(side, side)
 	return {}
 
 

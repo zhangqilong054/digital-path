@@ -8,7 +8,7 @@
 
 extends RefCounted
 
-const Board = preload("res://scripts/core/board.gd")
+const Grid = preload("res://scripts/core/grid.gd")
 
 static var _error: String = ""
 
@@ -23,7 +23,7 @@ static func _fail(msg: String) -> void:
 
 
 static func _is_int(v: Variant) -> bool:
-	return Board._is_integer(v)
+	return Grid.is_integer(v)
 
 
 ## 逐元素严格整数检查后追加到 out；任何非整数（如 2.5、"3"）都拒绝，不做静默强转
@@ -84,7 +84,7 @@ static func _check_level(raw: Variant, grid: Dictionary, n: int, idx: int) -> Di
 			return {}
 		pos[v] = c
 	for k in range(1, n):
-		if not Board.are_adjacent(grid, pos[k], pos[k + 1]):
+		if not Grid.are_adjacent(grid, pos[k], pos[k + 1]):
 			_fail("%s.solution 路径不连续: %d 与 %d 不相邻" % [where, k, k + 1])
 			return {}
 
@@ -209,7 +209,7 @@ static func parse_level_pack(raw: Variant) -> Dictionary:
 		return {}
 
 	var n: int = int(w) * int(h)
-	var board_grid: Dictionary = Board.build_grid(int(w), int(h))
+	var board_grid: Dictionary = Grid.build_grid(int(w), int(h))
 	var levels: Array = []
 	for i in range(raw_levels.size()):
 		var lv: Dictionary = _check_level(raw_levels[i], board_grid, n, i)
