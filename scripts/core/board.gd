@@ -459,11 +459,14 @@ func conflicts(out: Array[int]) -> int:
 	seen.resize(int(g["n"]))
 	for j in clue_numbers:
 		var cj: int = clue_cell[j]
-		for k in range(1, j):
+		# 双向校验：任意已落子 k 与线索 j 的棋盘距离都不能超过编号差 |j-k|。
+		for k in range(1, int(g["n"]) + 1):
+			if k == j:
+				continue
 			var c: int = cell_of_num[k]
 			if c < 0:
 				continue
-			if cheb(g, c, cj) > j - k:
+			if cheb(g, c, cj) > absi(j - k):
 				if seen[c] == 0:
 					seen[c] = 1
 					out.append(c)
