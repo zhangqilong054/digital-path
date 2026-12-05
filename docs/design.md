@@ -24,10 +24,16 @@
 
 | number-path（Cocos） | digital-path（Godot） | 说明 |
 |---|---|---|
-| `assets/scripts/core/board.ts` | `scripts/core/board.gd` | 落子状态机、边、连线段、钥匙锁、提示、星级、存档、冲突检测 |
+| `assets/scripts/core/board.ts` | `scripts/core/board.gd` | 落子状态机、边、连线段、提示、冲突检测（其余职责已拆分，见下） |
+| — | `scripts/core/grid.gd` | 网格几何与八方向邻接，供求解 / 生成 / 校验 / 渲染共用 |
+| — | `scripts/core/items.gd` | 钥匙 / 锁派生（原 board 内静态方法） |
+| — | `scripts/core/scoring.gd` | 星级与三档目标秒数 |
+| — | `scripts/core/save.gd` | 进度存档格式校验（原 board 内四个静态方法） |
+| — | `scripts/core/rules.gd` | 玩法常量单一来源：生命 / 提示 / 池容量 / 线索目标 / 档位秒数 |
 | `assets/scripts/core/levels.ts` | `scripts/core/levels.gd` | 关卡包结构校验（严格整数、解路径连续性、钥匙锁序，release 安全失败） |
 | `tools/gen-levels.mjs` | `tools/gen-levels.mjs` | 离线关卡生成器（从回收站恢复），扩池用；难度打标统一委托 `tools/difficulty.mjs` |
-| — | `tools/difficulty.mjs` | 离线难度评价器：DFS + 逻辑求解器 + 配置 + sidecar 重标 |
+| — | `tools/difficulty.mjs` | 难度评价 CLI：evaluate / relabel / golden；实现在 `tools/lib/` |
+| — | `tools/lib/*.mjs` | grid（网格变换）/ solver（DFS 计数）/ logic（逻辑求解）/ model（特征与分档） |
 | — | `scripts/core/difficulty.gd` | 运行时唯一难度评价入口（与 Node/Python 同口径） |
 | `tools/gen-levels-cpsat.py` | `tools/gen-levels-cpsat.py` | CP-SAT 生成器（需 ortools），生成低线索难关 |
 | — | `scripts/core/generator.gd` | 运行时生成器（移植 mjs 算法），后台线程用 |
@@ -37,15 +43,18 @@
 | — | `tools/stats-levels.mjs` | 多种子批量生成统计（成功率 / 失败原因 / difficulty 分布） |
 | `assets/scripts/core/layout.ts` | `scripts/core/layout.gd` | 竖屏布局纯函数（改为 Godot 坐标系） |
 | `assets/scripts/ui/BoardView.ts` | `scripts/ui/board_view.gd` | `Control._draw()` 绘制棋盘 / 连线 / 数字 / 图标 / 动效 |
-| `assets/scripts/ui/Hud.ts` | `scripts/ui/hud.gd` | 全绘制标题页 / HUD + 指针命中测试 + 设置面板与三类弹窗 |
+| `assets/scripts/ui/Hud.ts` | `scripts/ui/hud.gd` | 全绘制标题页 / HUD + 指针命中测试 + 设置面板；三类弹窗合并为数据描述 |
 | `assets/scripts/ui/EmbeddedIcons.ts` | 已移除 | Godot 直接导入 PNG，不再需要 base64 内嵌与矢量兜底 |
-| `assets/scripts/game/GameController.ts` | `scripts/game_controller.gd` | 输入状态机 + 关卡调度 |
-| `assets/scripts/platform/*` | `scripts/platform.gd` | 单文件适配层：存档 / 音乐 / 音效 / 震动 + 三项设置持久化 |
+| `assets/scripts/game/GameController.ts` | `scripts/game_controller.gd` | 装配 + 输入分发 + 计时与结算 |
+| — | `scripts/core/level_session.gd` | 关卡来源与关卡号（静态包 / 预生成池 / 特殊规则） |
+| — | `scripts/core/stroke_input.gd` | 笔画状态机：press→move→release 事件化 |
+| — | `scripts/cli_args.gd` | 调试命令行参数解析 |
+| `assets/scripts/platform/*` | `scripts/platform.gd` | 单文件适配层：音乐 / 音效 / 震动 + 三项设置持久化 |
 | `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关；difficulty 已于 2026-12-05 用 `difficulty-v1` 原地重标（新分布 1/8/15） |
 | `assets/resources/textures/*.png` | `assets/textures/*.png` | 原样复制，Godot 自动导入 |
 
 新增 `scripts/ui/theme.gd`（暖纸色板 / 中文字体 / 圆角与居中文字辅助）、`scripts/ui/backdrop.gd`（背景）、
-`tools/verify_core.gd`（headless 回归）。
+`tools/tests/verify_core.gd`（headless 回归）。
 
 ---
 
@@ -79,10 +88,11 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 
 ### 3.5 存档
 关卡进度存档已不再参与游戏流程：不解锁、不选关、不保存棋盘与成绩，退出后再次开始必然是原始布局。
-`board.gd` 的 `parseSave / recordResult / serializeSave` 作为核心逻辑保留并有回归覆盖，但控制器不再调用。
+`core/save.gd` 的 `parse / serialize / record_result` 作为核心逻辑保留并有回归覆盖，但控制器不再调用。
+存档格式不属于棋盘状态机，拆分后 `board.gd` 只关心落子与连线。
 
 ### 3.6 平台适配
-`scripts/platform.gd` 是唯一接触文件存储、音频播放器与 `Input.vibrate_handheld` 的地方。
+`scripts/platform.gd` 是唯一接触文件存储（三项设置）、音频播放器与 `Input.vibrate_handheld` 的地方。
 震动开关关闭时不调用系统 API；桌面端本身不震动。后续导出微信小游戏时只需替换该文件的实现，业务层不用改。
 
 ### 3.7 关卡池与后台生成
@@ -178,7 +188,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 # 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3394 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
-  --script res://tools/verify_core.gd
+  --script res://tools/tests/verify_core.gd
 
 # 主场景运行 120 帧后退出；-- 后可带调试参数（如 -- --level=10 --board=2 --debug）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \

@@ -62,16 +62,16 @@ godot --path . -- --level=10 --board=2 --debug
 GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 
 # 核心逻辑 + 关卡数据 + 输入链路 + 棋盘池 + 排版断言（headless）
-"$GODOT" --headless --path . --script res://tools/verify_core.gd
+"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd
 
 # 主场景冒烟，跑 120 帧后退出
 "$GODOT" --headless --path . --quit-after 120
 
 # 生成分布回归（60 关约 40 秒；--count 10 可快速自测）
-"$GODOT" --headless --path . --script res://tools/verify_generation_distribution.gd -- --count 60
+"$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 60
 
 # 统一难度模型：GDScript 与 Node golden 一致性（Python 侧再跑 parity）
-"$GODOT" --headless --path . --script res://tools/verify_difficulty.gd
+"$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd
 python experiments/logic_solver/verify_parity.py
 ```
 
@@ -153,9 +153,17 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 
 | 路径 | 说明 |
 |---|---|
-| `scripts/game_controller.gd` | 主控：关卡池取牌、输入分发、计时与结算 |
-| `scripts/core/board.gd` | 棋盘状态机：落子/擦除/连线/撤销/冲突/星级 |
-| `scripts/core/generator.gd` | GDScript 关卡生成器（mjs 算法移植，保留兼容包装） |
+| `scripts/game_controller.gd` | 主控：装配视图、输入分发、计时与结算 |
+| `scripts/core/level_session.gd` | 关卡来源：静态包 + 预生成池 + 关卡号 + 特殊规则 |
+| `scripts/core/stroke_input.gd` | 笔画状态机（press→move→release 事件化，不碰 UI） |
+| `scripts/cli_args.gd` | 调试参数解析（--level / --board / --debug） |
+| `scripts/core/board.gd` | 棋盘状态机：落子/擦除/连线/撤销/冲突/线段 |
+| `scripts/core/grid.gd` | 网格几何与八方向邻接（求解/生成/校验/渲染共用） |
+| `scripts/core/items.gd` | 钥匙 / 锁派生 |
+| `scripts/core/scoring.gd` | 星级与目标秒数 |
+| `scripts/core/save.gd` | 进度存档格式校验（当前不参与游戏流程） |
+| `scripts/core/rules.gd` | 玩法常量单一来源（生命/提示/池容量/档位秒数） |
+| `scripts/core/generator.gd` | GDScript 关卡生成器（mjs 算法移植） |
 | `scripts/core/solver.gd` | DFS 唯一解 / 搜索统计内核（生成器与评价器共用） |
 | `scripts/core/logic_solver.gd` | 类人逻辑求解器（Python 版移植） |
 | `scripts/core/difficulty.gd` | 项目唯一难度评价入口：对称平均 gf + 逻辑特征 + 分档 |
@@ -166,17 +174,19 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/ui/hud.gd` | 全自绘 HUD：标题页 / 设置 / 结算 / 命中测试 |
 | `scripts/ui/board_view.gd` | 棋盘绘制：格子、数字、连线、动效 |
 | `scripts/ui/theme.gd` | 色板、圆角矩形、文字绘制与截断 |
-| `scripts/platform.gd` | 平台适配层：存储 / 音效 / 背景音乐 / 震动 |
+| `scripts/platform.gd` | 平台适配层：设置持久化 / 音效 / 背景音乐 / 震动 |
 | `data/levels.json` | 静态 24 关（48~56 线索） |
 | `data/levels-pool.json` | 预生成 165 关（60 线索） |
 | `data/difficulty-model.json` | 统一难度契约：归一化、权重、阈值、校准元数据 |
-| `tools/difficulty.mjs` | 离线难度评价器 / 重标 sidecar / golden 生成 |
+| `tools/difficulty.mjs` | 难度评价 CLI（evaluate / relabel / golden），实现在 `tools/lib/` |
+| `tools/lib/{grid,solver,logic,model}.mjs` | 网格变换 / DFS 计数 / 逻辑求解 / 特征与分档 |
 | `tools/calibrate-difficulty.mjs` | 用基线快照校准难度配置 |
 | `tools/difficulty_golden.json` | Node 生成的逐关特征 golden，供 GDScript/Python 对齐 |
-| `tools/verify_core.gd` | headless 回归脚本 |
-| `tools/verify_difficulty.gd` | 难度模型一致性回归 |
+| `tools/tests/verify_core.gd` | headless 回归脚本 |
+| `tools/tests/verify_difficulty.gd` | 难度模型一致性回归 |
 | `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
 | `docs/design.md` | 设计文档：坐标换算、布局参数、实现差异 |
+| `experiments/reports/` | 实验报告（运行产物与基线快照只在本地保留，见 `experiments/.gitignore`） |
 
 ## 设计要点
 
