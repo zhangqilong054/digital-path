@@ -5,7 +5,6 @@
 extends Control
 
 const NPTheme = preload("res://scripts/ui/theme.gd")
-const Layout = preload("res://scripts/core/layout.gd")
 const Rules = preload("res://scripts/core/rules.gd")
 
 const TEX_HEART := "res://assets/textures/heart.png"
@@ -201,19 +200,11 @@ func pulse_stars() -> void:
 	queue_redraw()
 
 
-func restore(state: Dictionary) -> void:
-	set_title(String(state.get("title", title)))
-	set_timer(float(state.get("seconds", 0.0)))
-	set_lives(int(state.get("lives", Rules.MAX_ERRORS)), int(state.get("totalLives", Rules.MAX_ERRORS)))
-	set_hint_count(int(state.get("hintRemaining", Rules.HINT_BUDGET)))
-	set_settings(
-		bool(state.get("musicOn", true)),
-		bool(state.get("soundOn", true)),
-		bool(state.get("vibrationOn", true))
-	)
-	set_stars(int(state.get("stars", 0)))
-	show_next(bool(state.get("nextVisible", false)))
-	set_undo_enabled(bool(state.get("undoEnabled", true)))
+## 棋盘尺寸变化时只重排几何：保留回调与当前状态，供控制器在换棋盘尺寸时调用
+func relayout(l: Dictionary) -> void:
+	_layout = l
+	_rebuild_buttons()
+	queue_redraw()
 
 
 func hide_all() -> void:
@@ -265,17 +256,15 @@ func _on_settings_toggle(i: int) -> void:
 			_call("toggle_vibration")
 
 
-func _dismiss_layers() -> void:
-	settings_visible = false
-
-
 func show_finish(
 	seconds: float, linked: int, total: int,
 	on_next: Callable, on_replay: Callable,
 	value: int = -1, has_next: bool = true,
 ) -> void:
 	hide_finish()
-	_dismiss_layers()
+	hide_fail()
+	hide_confirm()
+	settings_visible = false
 	finish_visible = true
 	finish_seconds = seconds
 	finish_linked = linked
@@ -300,7 +289,9 @@ func hide_finish() -> void:
 
 
 func show_fail(on_retry: Callable) -> void:
-	_dismiss_layers()
+	hide_finish()
+	hide_confirm()
+	settings_visible = false
 	fail_visible = true
 	_fail_retry = on_retry
 	_rebuild_buttons()
@@ -315,7 +306,9 @@ func hide_fail() -> void:
 
 
 func show_confirm(message: String, on_ok: Callable) -> void:
-	_dismiss_layers()
+	hide_finish()
+	hide_fail()
+	settings_visible = false
 	confirm_visible = true
 	confirm_message = message
 	_confirm_ok = on_ok
@@ -465,36 +458,17 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 	if not pressed:
 		return false
 	if settings_visible:
-		for i in range(3):
-			var key: String = "set_row_%d" % i
-			if _btns.has(key) and _btns[key]["rect"].has_point(pos):
-				_on_settings_toggle(i)
-				return true
-		for key in ["set_restart", "set_exit"]:
-			if _btns.has(key) and _btns[key]["rect"].has_point(pos):
+		for key in _keys_with_prefix("set_"):
+			if not _btns[key]["rect"].has_point(pos):
+				continue
+			if key.begins_with("set_row_"):
+				_on_settings_toggle(key.substr(8).to_int())
+			else:
 				_on_button(key)
-				return true
+			return true
 		hide_settings()
 		return true
-	if title_visible:
-		for key in ["title_start", "title_settings"]:
-			if _btns.has(key) and _btns[key]["rect"].has_point(pos):
-				_on_button(key)
-				return true
-		return true
-	var allowed: Array = []
-	if blocks_board():
-		if finish_visible:
-			allowed = ["f_replay", "f_next", "f_home"]
-		elif fail_visible:
-			allowed = ["fail_retry", "fail_home"]
-		elif confirm_visible:
-			allowed = ["confirm_cancel", "confirm_ok"]
-	else:
-		allowed = _btns.keys()
-	for btn_key in allowed:
-		if not _btns.has(btn_key):
-			continue
+	for btn_key in _allowed_buttons():
 		var info: Dictionary = _btns[btn_key]
 		if not info["enabled"] or not info["rect"].has_point(pos):
 			continue
@@ -502,6 +476,31 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 		return true
 	# 弹窗遮罩本身也吞掉点击，避免穿透到棋盘
 	return blocks_board()
+
+
+## 当前屏幕上可点的按钮：标题页 / 弹窗各自只认自己的前缀
+func _allowed_buttons() -> Array:
+	if title_visible:
+		return _keys_with_prefix("title_")
+	if finish_visible:
+		return _keys_with_prefix("f_")
+	if fail_visible:
+		return _keys_with_prefix("fail_")
+	if confirm_visible:
+		return _keys_with_prefix("confirm_")
+	return _btns.keys()
+
+
+func _keys_with_prefix(prefix: String) -> Array:
+	var out: Array = []
+	for key in _btns.keys():
+		if String(key).begins_with(prefix):
+			out.append(key)
+	return out
+
+
+static func _is_modal_button(key: String) -> bool:
+	return key.begins_with("f_") or key.begins_with("fail_") or key.begins_with("confirm_")
 
 
 func _on_button(btn_key: String) -> void:
@@ -638,48 +637,75 @@ func _draw() -> void:
 
 	for btn_key in _btns.keys():
 		var info: Dictionary = _btns[btn_key]
-		if btn_key.begins_with("f_") or btn_key.begins_with("fail_") or btn_key.begins_with("confirm_") or btn_key.begins_with("set_"):
+		if _is_modal_button(btn_key) or btn_key.begins_with("set_") or btn_key.begins_with("title_"):
 			continue
 		_draw_button(info)
 
-	if finish_visible:
-		_draw_overlay()
-		var cy: float = h / 2.0
-		_draw_panel(w / 2.0, cy, 620.0, 440.0)
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 160.0), "通 关", 46, NPTheme.color(NPTheme.TEXT_DARK))
-		var ss: float = 1.0
-		if _star_pulse > 0.0:
-			ss = 1.0 + 0.5 * sin((0.34 - _star_pulse) / 0.34 * PI)
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 108.0), NPTheme.star_text(stars), int(round(34.0 * ss)), NPTheme.color(NPTheme.STAR_GOLD))
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 62.0),
-			"用时 %.1f 秒  ·  连线 %d/%d" % [finish_seconds, finish_linked, finish_total],
-			26, NPTheme.color(NPTheme.BTN_TEXT))
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 20.0),
-			"全部数字已连成一条路径", 20, NPTheme.color(NPTheme.TEXT_DIM))
-		for btn_key in ["f_replay", "f_next", "f_home"]:
-			_draw_button(_btns[btn_key])
-
-	if fail_visible:
-		_draw_overlay()
-		var cy: float = h / 2.0
-		_draw_panel(w / 2.0, cy, 620.0, 420.0)
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 140.0), "挑战失败", 44, NPTheme.color(NPTheme.TEXT_DARK))
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 64.0), "3 次错误已用完", 26, NPTheme.color(NPTheme.BTN_TEXT))
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 20.0), "数字必须连成一条路径", 20, NPTheme.color(NPTheme.TEXT_DIM))
-		for btn_key in ["fail_retry", "fail_home"]:
-			_draw_button(_btns[btn_key])
-
-	if confirm_visible:
-		_draw_overlay()
-		var cy: float = h / 2.0
-		_draw_panel(w / 2.0, cy, 560.0, 320.0)
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 100.0), "重开本关？", 34, NPTheme.color(NPTheme.TEXT_DARK))
-		NPTheme.text_centered(self, Vector2(w / 2.0, cy - 30.0), confirm_message, 22, NPTheme.color(NPTheme.TEXT_DIM), 500.0)
-		for btn_key in ["confirm_cancel", "confirm_ok"]:
-			_draw_button(_btns[btn_key])
-
+	_draw_modal()
 	if settings_visible:
 		_draw_settings()
+
+
+## 三类弹窗共用一套绘制：面板 + 标题 + 若干行文字 + 按钮键列表
+func _draw_modal() -> void:
+	var content: Dictionary = _modal_content()
+	if content.is_empty():
+		return
+	_draw_overlay()
+	var panel: Rect2 = content["panel"]
+	_draw_panel(panel.position.x + panel.size.x / 2.0, panel.position.y + panel.size.y / 2.0,
+		panel.size.x, panel.size.y)
+	var cx: float = panel.position.x + panel.size.x / 2.0
+	NPTheme.text_centered(self, Vector2(cx, float(content["title_y"])), String(content["title"]),
+		int(content["title_size"]), NPTheme.color(NPTheme.TEXT_DARK))
+	for line in content["lines"]:
+		NPTheme.text_centered(self, Vector2(cx, float(line["y"])), String(line["text"]),
+			int(line["size"]), NPTheme.color(String(line["color"])), float(line.get("width", -1.0)))
+	for btn_key in content["buttons"]:
+		_draw_button(_btns[btn_key])
+
+
+func _modal_content() -> Dictionary:
+	if not (finish_visible or fail_visible or confirm_visible):
+		return {}
+	var w: float = float(_layout["w"])
+	var cy: float = float(_layout["h"]) / 2.0
+	if finish_visible:
+		var scale: float = 1.0
+		if _star_pulse > 0.0:
+			scale = 1.0 + 0.5 * sin((0.34 - _star_pulse) / 0.34 * PI)
+		return {
+			"panel": Rect2(w / 2.0 - 310.0, cy - 220.0, 620.0, 440.0),
+			"title": "通 关", "title_size": 46, "title_y": cy - 160.0,
+			"lines": [
+				{"y": cy - 108.0, "text": NPTheme.star_text(stars),
+					"size": int(round(34.0 * scale)), "color": NPTheme.STAR_GOLD},
+				{"y": cy - 62.0, "text": "用时 %.1f 秒  ·  连线 %d/%d" % [finish_seconds, finish_linked, finish_total],
+					"size": 26, "color": NPTheme.BTN_TEXT},
+				{"y": cy - 20.0, "text": "全部数字已连成一条路径",
+					"size": 20, "color": NPTheme.TEXT_DIM},
+			],
+			"buttons": ["f_replay", "f_next", "f_home"],
+		}
+	if fail_visible:
+		return {
+			"panel": Rect2(w / 2.0 - 310.0, cy - 210.0, 620.0, 420.0),
+			"title": "挑战失败", "title_size": 44, "title_y": cy - 140.0,
+			"lines": [
+				{"y": cy - 64.0, "text": "3 次错误已用完", "size": 26, "color": NPTheme.BTN_TEXT},
+				{"y": cy - 20.0, "text": "数字必须连成一条路径", "size": 20, "color": NPTheme.TEXT_DIM},
+			],
+			"buttons": ["fail_retry", "fail_home"],
+		}
+	return {
+		"panel": Rect2(w / 2.0 - 280.0, cy - 160.0, 560.0, 320.0),
+		"title": "重开本关？", "title_size": 34, "title_y": cy - 100.0,
+		"lines": [
+			{"y": cy - 30.0, "text": confirm_message, "size": 22,
+				"color": NPTheme.TEXT_DIM, "width": 500.0},
+		],
+		"buttons": ["confirm_cancel", "confirm_ok"],
+	}
 
 
 func _draw_title() -> void:
@@ -689,7 +715,7 @@ func _draw_title() -> void:
 	NPTheme.text_centered(self, Vector2(w / 2.0, h * 0.30 + 68.0),
 		"从 1 连到 100 · 八方向相邻", 22, NPTheme.color(NPTheme.TEXT_DIM))
 	NPTheme.text_centered(self, Vector2(w / 2.0, h * 0.42),
-		"每关 3 次错误 · 3 次提示", 18, NPTheme.color(NPTheme.TEXT_MUTED))
+		"每关 %d 次错误 · %d 次提示" % [Rules.MAX_ERRORS, Rules.HINT_BUDGET], 18, NPTheme.color(NPTheme.TEXT_MUTED))
 	_draw_button(_btns["title_start"])
 	_draw_button(_btns["title_settings"])
 	NPTheme.text_centered(self, Vector2(w / 2.0, h - 80.0),
