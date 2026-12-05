@@ -452,12 +452,20 @@ func _verify_hint_stars_save() -> void:
 	var hint: Dictionary = Board.next_hint(b, lv["solution"])
 	_check(not hint.is_empty() and int(hint["number"]) == 2, "首步提示为 2")
 
-	_check(Scoring.target_seconds(1) == 150 and Scoring.target_seconds(2) == 240 and Scoring.target_seconds(3) == 330,
+	_check(Scoring.target_seconds(1) == 75 and Scoring.target_seconds(2) == 90 and Scoring.target_seconds(3) == 110,
 		"星级目标秒数")
-	_check(Scoring.stars_for(150.0, 0, 0, 1) == 3, "3★ 边界")
-	_check(Scoring.stars_for(240.0, 1, 1, 1) == 2, "2★ 边界")
-	_check(Scoring.stars_for(241.0, 2, 0, 1) == 1, "超出 2★ 边界为 1★")
+	_check(Scoring.target_seconds(0) == 75 and Scoring.target_seconds(9) == 110,
+		"超范围档位夹取到 1..3")
+	_check(Scoring.target_seconds(1) < Scoring.target_seconds(2) and Scoring.target_seconds(2) < Scoring.target_seconds(3),
+		"目标秒数随档位单调递增")
+	_check(Scoring.stars_for(75.0, 0, 0, 1) == 3, "3★ 边界")
+	_check(Scoring.stars_for(120.0, 1, 1, 1) == 2, "2★ 边界（1.6 × 目标）")
+	_check(Scoring.stars_for(121.0, 2, 0, 1) == 1, "超出 2★ 边界为 1★")
 	_check(Scoring.stars_for(-5.0, -1, -1, 1) == 3, "负数输入按 0 处理")
+	# S4 实测区间：60s 拿 3★、76s 在档位 3 仍算「没超时」
+	_check(Scoring.stars_for(60.0, 0, 0, 1) == 3, "实测中位用时在 1 档仍是 3★")
+	_check(Scoring.stars_for(76.0, 0, 0, 3) == 3, "实测最慢一关在 3 档仍是 3★")
+	_check(Scoring.stars_for(76.0, 1, 1, 1) == 2, "1 档 76s 且各错一次降为 2★")
 
 	var fresh: Dictionary = Save.parse(null, 24)
 	_check(int(fresh["unlocked"]) == 0 and fresh["records"].is_empty(), "空存档")

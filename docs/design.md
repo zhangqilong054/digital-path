@@ -118,7 +118,8 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 只有显式加 `--apply` 才原地修改（建议先 `--validate` 确认唯一解）。
 
 ### 3.8 难度模型
-`difficulty`（1-3）只影响三星目标时间（150/240/330s）。唯一契约是 `data/difficulty-model.json`：
+`difficulty`（1-3）只影响三星目标时间（75 / 90 / 110 s，见 `core/rules.gd` 的 `TIER_SECONDS`；
+2026-12-05 按 S4 单人实测从 150/240/330 下调）。唯一契约是 `data/difficulty-model.json`：
 
 - `gf`：identity / rot180 / flip_h / flip_v 四个对称变换下 DFS 的 `trial_nodes / 空格数` 中位数，取 `log1p`；
   预算耗尽 marks `censored`，直接落 3 档。
@@ -228,7 +229,7 @@ node tools/stats-levels.mjs --seeds 10 --per 8               # 多种子生成�
 
 - [ ] 微信小游戏 / 抖音小游戏导出适配（`platform.gd` 替换实现 + 平台 UI 差异）。
 - [ ] 首包体积测量（等小游戏导出可用后执行；仓库内暂无资源预算表，测量结果记录到本文）。
-- [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；验证新三档 difficulty 是否对应合理的 150/240/330s 三星目标。
+- [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；用多人样本复核三档目标时间（当前 75/90/110s 只基于单人 15 关，且该样本最慢 76s、仍未触发降星）。
 - [ ] 更换基线或棋盘尺寸后，重跑 `node tools/calibrate-difficulty.mjs` 并重新生成 `tools/difficulty_golden.json`；
       当前归一化只覆盖 10×10、60 线索分布。
 - [ ] `levels.json` / `levels-pool.json` 已于 2026-12-05 用 `difficulty-v1` 原地重标（static 1/8/15、pool 29/36/100）；
