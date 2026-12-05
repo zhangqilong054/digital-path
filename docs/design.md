@@ -55,8 +55,9 @@
 | `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关；difficulty 已于 2026-12-05 用 `difficulty-v1` 原地重标（新分布 1/8/15） |
 | `assets/resources/textures/*.png` | `assets/textures/*.png` | 原样复制，Godot 自动导入 |
 
-新增 `scripts/ui/theme.gd`（暖纸色板 / 中文字体 / 圆角与居中文字辅助）、`scripts/ui/backdrop.gd`（背景）、
-`tools/tests/verify_core.gd`（headless 回归）。
+新增 `scripts/ui/theme.gd`（暖纸色板 / 中文字体 / 圆角与居中文字辅助）、`scripts/ui/backdrop.gd`（背景 + 标题页品牌图形）、
+`tools/tests/verify_core.gd`（headless 回归）、`tools/tests/verify_visual.gd`（视觉回归）、
+`tools/capture.gd`（开发用截图工具，需带窗口运行：`--script res://tools/capture.gd -- --shot=名字 --scene=game`）。
 
 ---
 
@@ -192,6 +193,31 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 `--` 之后传给游戏本体（解析在 `scripts/cli_args.gd`）：`--level N` 指定关卡号（特殊规则按号生效）、`--board N` 指定静态包第 N 关棋盘内容（1 起）、
 `--debug` 生命与提示不消耗（报错表现保留）。支持 `--x V` 与 `--x=V` 两种写法，可自由组合，不带参数正常进标题页。
 
+### 3.11 视觉系统 v2（2026-12-05 落地）
+完整论证与逐条度量见 `docs/visual-upgrade-plan.md`；这里是实施后的口径，改视觉前先读这六条。
+
+1. **顶区 3 条带、固定 180px**（旧版 7 条带 256px）：标题栏 44（设置 64×44 + 关卡名 34/700 中 + 计时 24 右对齐）
+   / 状态栏 40（♥ + `★ 1:50 · 钥匙 0/3 · 锁未开` 短标签）/ 进度 16 + 说明 24。`layout.gd` 的
+   `header_bottom = label_y + 26`，与屏高无关。720×900 下 `cell` 由 46 → 55（面积 1.43×），720×1280 仍触上限 64。
+2. **toast 是浮层，不占位**：不再留 `label_y → header_bottom` 的 82px 槽位。气泡画在 `toast_y = label_y + 16`、
+   高 40，出现时进度说明淡出 0.12s；断言「气泡下沿 ≤ `board_top` − 12」。玩法说明不再常驻，第一次进普通关用 toast 报一次。
+3. **棋盘绘制顺序**：底板/软阴影 → 连接带 → 圆盘（含已连线盘环）→ 数字 → 冲突/错误装饰 → 选中装饰 → 道具 → 提示环 → 动效。
+   圆盘半径 `(s−12)/2`；**连接带**腰宽 `max(4, s×0.32)`，两端用与圆盘相切的贝塞尔张开 38°，
+   收口落在盘内 `0.88r` 处、被 2px 深蓝盘环（`LINKED_RIM`）盖住。看到的是「一条带子穿过盘环」，
+   而不是旧版「从格子中心拉出的线段被圆盘切断」；带子与盘环同色（`LINE`），接缝没有色阶断层。
+   四条断言固定这条契约：带子不逼近格心（≥0.85r）、中段半宽 == `line_width/2`、最宽处 ≤ 0.75r、
+   收口角点 ≤ `r + 半个环宽`（否则接缝露出）。
+4. **选中不再换底色**：`highlight` 只加「外圈 2.5px `PRIMARY_BG` + 12% 淡黄叠层」，蓝盘保留——旧版会把当前节点从蓝变黄，路径视觉断裂。
+   错误格也不再满填充硬红（`ERROR_BG` 收窄为只用于「-1」飘字与爱心打叉），改 `CONFLICT_BG` 底 + 3px 硬红环 + 0.18s 抖动。
+5. **色彩只动 6 个 + 拆 1 个**：`TEXT_MUTED #8A7B60`、`CELL_BORDER #CDBE9F`、`PLAYER_TEXT`/`LINE #1758C8`、
+   `CONFLICT_TEXT #9C3226`、`BAR_FILL` 拆 `BAR_FILLED #C6B084` / `BAR_LINKED #1758C8`。蓝 = 玩家路径（数字/连线/进度条已连线层），
+   金 = 线索与主操作，红 = 刚发生的问题。字重两档（`font(weight)`）：线索 700 / 玩家 400，灰度下也能分开。
+6. **宽屏居中 + 零新增位图**：`layout.gd` 新增 `x = (visible_w − w)/2`，`backdrop` 铺满全宽、面板与 HUD 按 `x` 偏移；
+   标题页品牌图形（5 节点折线 + 10×10 点阵）全部代码绘制，遵守既有「白色蒙版 + modulate」的资源契约。
+
+危险操作统一降权重：设置面板的「退出关卡」是灰底红字次级按钮，重开确认里「取消」才是金按钮；
+底栏收成 撤销 / 提示 两枚 220×68（重开只留在设置面板）。回归入口 `tools/tests/verify_visual.gd`（453 项）。
+
 ---
 
 ## 4. 已实现功能（与原作对齐）
@@ -228,10 +254,15 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3501 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3525 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd
+
+# 视觉回归：色板 / WCAG 对比度 / 绘制矩形==命中矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号整盘统一且不越盘 / 连接带接缝（453 项）
+"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+  --headless --path "E:/app/games/digital-path" \
+  --script res://tools/tests/verify_visual.gd
 
 # 音频资源 / 双总线 / 音量映射 / duck（24 项断言，无需音频设备）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
