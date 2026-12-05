@@ -5,10 +5,11 @@
 ##     --script res://tools/verify_difficulty.gd
 ##
 ## 断言：
-##   1. golden 中每关的 gf / log_gf / stuck_ratio / score / tier 与 Node 一致
-##   2. 四种对称变换的 gf 与 golden 一致，且对旋转输入保持不变
-##   3. levels.gd 拒绝 difficulty 0/4，接受 1-3
-##   4. 运行时生成的关卡带真实难度标签（不再恒为 1），且与评价器复算一致
+##   1. golden 中每关的 gf / log_gf / stuck_ratio / score / tier / censored 与 Node 一致
+##   2. 两条边界样本（预算恰好等于最大 trial_nodes、抹掉线索 1）也与 Node 一致
+##   3. 四种对称变换的 gf 与 golden 一致，且对旋转输入保持不变
+##   4. levels.gd 拒绝 difficulty 0/4，接受 1-3
+##   5. 运行时生成的关卡带真实难度标签（不再恒为 1），且与评价器复算一致
 
 extends SceneTree
 
@@ -35,7 +36,10 @@ func _close(a: float, b: float, msg: String) -> void:
 
 func _initialize() -> void:
 	_verify_config()
-	var checked := _verify_golden()
+	var doc: Dictionary = _read_golden()
+	_verify_fail_fast(doc)
+	var checked := _verify_golden(doc)
+	_verify_boundary(doc)
 	_verify_range()
 	_verify_runtime_labels()
 	_verify_symmetry(checked)
@@ -43,8 +47,27 @@ func _initialize() -> void:
 	quit(1 if _failures > 0 else 0)
 
 
+## 配置不可用时必须「不产出标签」，不能退回一套假归一化把所有人判成同一档。
+func _verify_fail_fast(doc: Dictionary) -> void:
+	var case: Dictionary = {}
+	var cases: Array = doc.get("cases", [])
+	if not cases.is_empty():
+		case = cases[0]
+	Difficulty.reload_config("res://data/__missing-difficulty-model.json")
+	_check(not Difficulty.is_ready(), "配置缺失时 is_ready() 为 false")
+	_check(Difficulty.config().is_empty(), "配置缺失时 config() 返回空字典")
+	_check(not Difficulty.last_error().is_empty(), "配置缺失时 last_error() 有原因")
+	var got: Dictionary = {}
+	if not case.is_empty():
+		got = Difficulty.evaluate({"clues": case["clues"], "width": int(case["width"]), "height": int(case["height"])})
+	_check(got.is_empty(), "配置缺失时 evaluate() 返回空，而不是假档位")
+	Difficulty.reload_config()
+	_check(Difficulty.is_ready(), "reload_config() 后恢复正常")
+
+
 func _verify_config() -> void:
 	var cfg: Dictionary = Difficulty.config()
+	_check(Difficulty.is_ready(), "配置已加载（失败原因：%s）" % Difficulty.last_error())
 	_check(String(cfg.get("version", "")) == "difficulty-v1", "配置版本为 difficulty-v1")
 	var norm: Dictionary = cfg.get("normalization", {})
 	var gf_norm: Dictionary = norm.get("log_gf", {})
@@ -56,51 +79,102 @@ func _verify_config() -> void:
 		"tier1_max 小于 tier3_min")
 
 
-func _verify_golden() -> Array:
-	var text: String = FileAccess.get_file_as_string("res://tools/difficulty_golden.json")
-	if text.is_empty():
-		_check(false, "difficulty_golden.json 可读")
-		return []
-	var doc: Variant = JSON.parse_string(text)
-	_check(typeof(doc) == TYPE_DICTIONARY, "golden 是对象")
-	if typeof(doc) != TYPE_DICTIONARY:
+## 用（可选的）solver 覆盖重算一关；与 tools/difficulty.mjs 的 evaluateLevel 同口径。
+func _evaluate_case(case: Dictionary, solver: Dictionary) -> Dictionary:
+	var w: int = int(case["width"])
+	var h: int = int(case["height"])
+	var clues: Array = case["clues"]
+	if solver.is_empty():
+		return Difficulty.evaluate({"clues": clues, "width": w, "height": h})
+	var cfg: Dictionary = Difficulty.config()
+	if cfg.is_empty():
+		return {}
+	var cfg2: Dictionary = cfg.duplicate(true)
+	var merged: Dictionary = (cfg2.get("solver", {}) as Dictionary).duplicate(true)
+	for key in solver.keys():
+		merged[key] = solver[key]
+	cfg2["solver"] = merged
+	var feats: Dictionary = Difficulty.compute_features(clues, w, h, {}, cfg2)
+	if feats.is_empty():
+		return {}
+	var scored: Dictionary = Difficulty.score_features(feats, cfg2)
+	return {
+		"difficulty": int(scored["tier"]),
+		"difficulty_score": float(scored["score"]),
+		"difficulty_model": String(cfg2.get("version", "")),
+		"difficulty_features": feats,
+	}
+
+
+func _compare_case(case_id: String, got: Dictionary, exp: Dictionary) -> void:
+	if got.is_empty():
+		_check(false, "%s 评价返回空" % case_id)
+		return
+	_check(int(got.get("difficulty", 0)) == int(exp["difficulty"]), "%s tier" % case_id)
+	_close(float(got["difficulty_score"]), float(exp["difficulty_score"]), "%s score" % case_id)
+	var gf: Dictionary = got["difficulty_features"]
+	var ef: Dictionary = exp["difficulty_features"]
+	_close(float(gf["gf"]), float(ef["gf"]), "%s gf" % case_id)
+	_close(float(gf["log_gf"]), float(ef["log_gf"]), "%s log_gf" % case_id)
+	_close(float(gf["stuck_ratio"]), float(ef["stuck_ratio"]), "%s stuck_ratio" % case_id)
+	_check(String(gf["logic_status"]) == String(ef["logic_status"]), "%s logic_status" % case_id)
+	_check(int(gf["logic_solved"]) == int(ef["logic_solved"]), "%s logic_solved" % case_id)
+	_check(int(gf["logic_steps"]) == int(ef["logic_steps"]), "%s logic_steps" % case_id)
+	_check(bool(gf["censored"]) == bool(ef["censored"]), "%s censored" % case_id)
+	var by: Dictionary = gf["gf_by_transform"]
+	var eby: Dictionary = ef["gf_by_transform"]
+	for kind in Difficulty.TRANSFORMS:
+		if by.get(kind, null) == null or eby.get(kind, null) == null:
+			_check(by.get(kind, null) == null and eby.get(kind, null) == null,
+				"%s gf[%s] 同步为空" % [case_id, kind])
+		else:
+			_close(float(by[kind]), float(eby[kind]), "%s gf[%s]" % [case_id, kind])
+
+
+func _verify_golden(doc: Dictionary) -> Array:
+	if doc.is_empty():
 		return []
 	var cases: Array = doc.get("cases", [])
 	_check(cases.size() > 0, "golden 至少 1 关")
 	var covered: Array = []
 	for case in cases:
-		var lv: Dictionary = {
-			"clues": case["clues"],
-			"width": int(case["width"]),
-			"height": int(case["height"]),
-		}
-		var got: Dictionary = Difficulty.evaluate(lv)
-		var exp: Dictionary = case["expected"]
-		var ef: Dictionary = exp["difficulty_features"]
-		_check(int(got.get("difficulty", 0)) == int(exp["difficulty"]),
-			"%s tier" % case["id"])
-		_close(float(got["difficulty_score"]), float(exp["difficulty_score"]), "%s score" % case["id"])
-		var gf: Dictionary = got["difficulty_features"]
-		_close(float(gf["gf"]), float(ef["gf"]), "%s gf" % case["id"])
-		_close(float(gf["log_gf"]), float(ef["log_gf"]), "%s log_gf" % case["id"])
-		_close(float(gf["stuck_ratio"]), float(ef["stuck_ratio"]), "%s stuck_ratio" % case["id"])
-		_check(String(gf["logic_status"]) == String(ef["logic_status"]), "%s logic_status" % case["id"])
-		_check(int(gf["logic_solved"]) == int(ef["logic_solved"]), "%s logic_solved" % case["id"])
-		_check(int(gf["logic_steps"]) == int(ef["logic_steps"]), "%s logic_steps" % case["id"])
-		var by: Dictionary = gf["gf_by_transform"]
-		var eby: Dictionary = ef["gf_by_transform"]
-		for kind in Difficulty.TRANSFORMS:
-			if by.get(kind, null) == null or eby.get(kind, null) == null:
-				_check(by.get(kind, null) == null and eby.get(kind, null) == null,
-					"%s gf[%s] 同步为空" % [case["id"], kind])
-			else:
-				_close(float(by[kind]), float(eby[kind]), "%s gf[%s]" % [case["id"], kind])
-		covered.append(int(got["difficulty"]))
+		var got: Dictionary = _evaluate_case(case, {})
+		_compare_case(String(case["id"]), got, case["expected"])
+		covered.append(int(got.get("difficulty", 0)))
 	var distinct: Dictionary = {}
 	for t in covered:
 		distinct[t] = true
 	_check(distinct.size() >= 2, "golden 覆盖至少两个难度档，实际 %s" % str(distinct.keys()))
 	return cases
+
+
+func _read_golden() -> Dictionary:
+	var text: String = FileAccess.get_file_as_string("res://tools/difficulty_golden.json")
+	if text.is_empty():
+		_check(false, "difficulty_golden.json 可读")
+		return {}
+	var doc: Variant = JSON.parse_string(text)
+	_check(typeof(doc) == TYPE_DICTIONARY, "golden 是对象")
+	if typeof(doc) != TYPE_DICTIONARY:
+		return {}
+	return doc
+
+
+## 两条边界样本：预算口径（含不含线索层）与「线索 1 缺失」的起点口径。
+## 两者都只在违反关卡包不变式的输入上才会暴露，用常驻断言锁住。
+func _verify_boundary(doc: Dictionary) -> void:
+	if doc.is_empty():
+		return
+	var cases: Array = doc.get("boundary_cases", [])
+	_check(cases.size() >= 2, "golden 含 2 条边界样本，实际 %d" % cases.size())
+	for case in cases:
+		var solver: Dictionary = case.get("solver", {})
+		var got: Dictionary = _evaluate_case(case, solver)
+		_compare_case(String(case["id"]), got, case["expected"])
+		# 边界样本本身要「有区分度」：预算样本必须 censored=false，否则锁不住口径
+		if solver.has("budget"):
+			_check(got.get("difficulty_features", {}).get("censored", true) == false,
+				"%s 在紧预算下不应判 censored" % case["id"])
 
 
 func _verify_range() -> void:

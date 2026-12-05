@@ -12,7 +12,7 @@
  *   node tools/difficulty.mjs --evaluate data/levels.json
  *   node tools/difficulty.mjs --relabel data/levels-pool.json
  *   node tools/difficulty.mjs --relabel data/levels-pool.json --apply
- *   node tools/difficulty.mjs --golden data/levels.json --out tools/difficulty_golden.json --limit 6
+ *   node tools/difficulty.mjs --golden data/levels.json --out tools/difficulty_golden.json --limit 6 --boundary
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -566,6 +566,7 @@ function parseArgs(argv) {
     out: null,
     model: DEFAULT_MODEL_PATH,
     apply: false,
+    boundary: false,
     limit: 0,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -577,10 +578,12 @@ function parseArgs(argv) {
     else if (a === '--out') out.out = resolve(process.cwd(), next());
     else if (a === '--model') out.model = resolve(process.cwd(), next());
     else if (a === '--apply') out.apply = true;
+    else if (a === '--boundary') out.boundary = true;
     else if (a === '--limit') out.limit = Number(next());
     else if (a === '--help' || a === '-h') {
       console.log(
-        'node tools/difficulty.mjs --evaluate <pack> | --relabel <pack> [--apply] [--out sidecar] | --golden <pack> [--out golden] [--limit N] [--model path]'
+        'node tools/difficulty.mjs --evaluate <pack> | --relabel <pack> [--apply] [--out sidecar] | ' +
+        '--golden <pack> [--out golden] [--limit N] [--boundary] [--model path]'
       );
       process.exit(0);
     } else {
@@ -695,8 +698,84 @@ function cmdGolden(args, model) {
     source: args.golden.split(/[\\/]/).pop(),
     cases,
   };
+  if (args.boundary) payload.boundary_cases = boundaryCases(data, grid, model);
   writeFileSync(outPath, JSON.stringify(payload) + '\n', 'utf8');
-  console.log(`已写入 golden ${outPath}（${cases.length} 关，模型 ${model.version}）`);
+  console.log(
+    `已写入 golden ${outPath}（${cases.length} 关` +
+    `${payload.boundary_cases ? ` + ${payload.boundary_cases.length} 条边界样本` : ''}，模型 ${model.version}）`
+  );
+}
+
+/* ------------------------------------------------------------- 边界样本 */
+
+/** 无限预算下四个变换中最大的 trial_nodes（limit 与模型一致，否则不是同一口径）；解数 <1 则返回 null。 */
+function maxTrialNodes(grid, clues, limit) {
+  let max = 0;
+  for (const kind of TRANSFORMS) {
+    const res = countSolutions(grid, transformClues(clues, grid.w, grid.h, kind), limit, Number.MAX_SAFE_INTEGER);
+    if (res.hitBudget || res.count < 1) return null;
+    if (res.trial_nodes > max) max = res.trial_nodes;
+  }
+  return max;
+}
+
+/**
+ * 两条固定边界样本，锁住两个容易漂移的口径：
+ *   1) 预算恰好等于最大 trial_nodes —— 若把线索层算进预算，就会在此误判 censored；
+ *   2) 抹掉唯一线索 1 —— 搜索必须全盘枚举 1，而不是直接判无解后拿 censored 兜底。
+ * 两条都故意使用「关卡包不变式之外的输入」，只用于跨实现一致性回归。
+ */
+function boundaryCases(data, grid, model) {
+  const cases = [];
+  const limit = Number((model.solver || {}).limit ?? 1);
+  let pick = null;
+  for (const lv of data.levels) {
+    const maxTrial = maxTrialNodes(grid, lv.clues, limit);
+    if (maxTrial !== null && (!pick || maxTrial > pick.maxTrial)) pick = { lv, maxTrial };
+  }
+  if (!pick) return cases;
+
+  const maxTrial = pick.maxTrial;
+  const solver = { ...(model.solver || {}), budget: maxTrial };
+  const tight = { ...model, solver };
+  const tightFeats = computeFeatures(Array.from(pick.lv.clues), data.grid.w, data.grid.h, grid, tight);
+  const tightScore = scoreFeatures(tightFeats, tight);
+  cases.push({
+    id: `budget-boundary-${maxTrial}`,
+    note: '预算取四变换中最大 trial_nodes：预算计数若含线索层会在此误判 censored',
+    width: data.grid.w,
+    height: data.grid.h,
+    clues: Array.from(pick.lv.clues),
+    solver,
+    expected: {
+      difficulty: tightScore.tier,
+      difficulty_score: tightScore.score,
+      difficulty_model: tight.version,
+      difficulty_features: tightFeats,
+    },
+  });
+
+  const oneAt = Array.from(pick.lv.clues).indexOf(1);
+  if (oneAt >= 0) {
+    const noOne = Array.from(pick.lv.clues);
+    noOne[oneAt] = 0;
+    const feats = computeFeatures(noOne, data.grid.w, data.grid.h, grid, model);
+    const scored = scoreFeatures(feats, model);
+    cases.push({
+      id: 'no-clue-1',
+      note: '抹掉唯一线索 1（levels.gd 会拒绝此类包）：搜索须全盘枚举 1，不得直接判无解',
+      width: data.grid.w,
+      height: data.grid.h,
+      clues: noOne,
+      expected: {
+        difficulty: scored.tier,
+        difficulty_score: scored.score,
+        difficulty_model: model.version,
+        difficulty_features: feats,
+      },
+    });
+  }
+  return cases;
 }
 
 function main() {

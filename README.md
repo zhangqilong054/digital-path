@@ -87,15 +87,22 @@ python experiments/logic_solver/verify_parity.py
 [dist-verify] 剪枝节点中位：开 394 / 关 486（减少 19%）
 [dist-verify] 11 项断言，失败 0 项
 
-[difficulty-verify] 109 项断言，失败 0 项
-[parity] 6 关，失败 0 项（容差 1e-06）
+[difficulty-verify] 149 项断言，失败 0 项
+[parity] 6 关 + 2 条边界样本，失败 0 项（容差 1e-06）
 ```
 
 回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
-难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变；`verify_parity.py` 用 Python 重新计算同一份 golden，三方实现必须一致。
+难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、censored、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变、配置缺失时 `evaluate()` 返回空而不产出假档位；`verify_parity.py` 用 Python 重新计算同一份 golden（含边界样本），三方实现必须一致。
+
+golden 里另有 2 条**边界样本**（`boundary_cases`，由 `--boundary` 生成），专门锁住两个容易漂移的口径：预算恰好等于四变换中最大 `trial_nodes`（若把线索层算进预算，就会在此误判 censored）、以及抹掉唯一线索 1（搜索必须全盘枚举 1，而不是直接判无解）。这两条故意使用关卡包不变式之外的输入，只用于跨实现回归，不参与数据打标。
+
+```bash
+# 生成 golden（含边界样本）：先跑这条，再跑两个回归
+node tools/difficulty.mjs --golden data/levels.json --limit 6 --boundary
+```
 
 ## 离线关卡生成器
 
@@ -122,6 +129,8 @@ node tools/difficulty.mjs --relabel data/levels-pool.json --apply
 - `logic`：`logic_solver` 的 `stuck_ratio = stuck_remaining / n`，衡量规则推理能推进到多深。
 - `score = 0.7 * z(log_gf) + 0.3 * z(stuck_ratio)`，`z` 的均值/标准差与 `tier1_max` / `tier3_min` 阈值都写在配置里。
 - 配置由 `node tools/calibrate-difficulty.mjs --input experiments/baseline/baseline_003.jsonl` 用 300 关基线校准（当前 score p33/p67，分布 99/102/99）。
+- 配置文件只保留**真正被读取**的四个段：`solver` / `normalization` / `weights` / `thresholds`（外加说明性 `version`、`description`、`calibration` 元数据）。字段一旦写进去就会被三份实现消费，不存在「改了不生效」的装饰字段。
+- 失败语义：配置缺失 / 解析失败 / 版本不符时，`difficulty.gd` 的 `config()` 返回空、`evaluate()` 返回空字典，由调用方按「无难度标签」兜底，而不是用假归一化硬算出一个人人相同的档位；Node / Python 侧直接抛错退出。
 
 同一份配置被四个入口共用：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`、Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器。`tools/difficulty_golden.json` 固定了 Node 的逐关特征，GDScript 与 Python 回归都对齐它。
 

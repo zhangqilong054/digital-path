@@ -110,11 +110,6 @@ function main() {
     version: VERSION,
     description: '单列难度契约：对称平均 gf + 逻辑求解器 stuck_ratio，z-score 加权后分档',
     solver: { limit: 1, budget: 200000, logic_max_passes: 60 },
-    transforms: ['identity', 'rot180', 'flip_h', 'flip_v'],
-    features: {
-      gf: { aggregate: 'median', transform: 'log1p', unit: 'trial_nodes / blanks' },
-      logic: { feature: 'stuck_ratio', unit: 'stuck_remaining / n' },
-    },
     normalization: provisional.normalization,
     weights: { ...WEIGHTS },
     thresholds: { tier1_max: p33, tier3_min: p67 },

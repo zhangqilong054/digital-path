@@ -114,13 +114,16 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 - `logic`：逻辑求解器的 `stuck_ratio = stuck_remaining / n`。
 - `score = 0.7 * z(log_gf) + 0.3 * z(stuck_ratio)`；均值/标准差、权重、`tier1_max`/`tier3_min` 全在配置里。
 - 阈值由 `tools/calibrate-difficulty.mjs` 用 `baseline_003`（300 关）的 score p33/p67 校准；当前分布 99/102/99。
+- 配置里只放**被读取**的字段：`solver` / `normalization` / `weights` / `thresholds`（其余为元数据）。
+  配置缺失 / 版本不符时 `evaluate()` 返回空、由调用方兜底，不再用兜底归一化硬算出「人人同档」的假标签。
 
 实现入口：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`、
 Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tools/difficulty_golden.json`
-固定 Node 特征，`verify_difficulty.gd` 与 `verify_parity.py` 做三方一致性断言。
+固定 Node 特征（含 2 条口径边界样本：紧预算 censored 判定、缺线索 1 时的搜索起点），
+`verify_difficulty.gd` 与 `verify_parity.py` 做三方一致性断言。
 
 运行时生成的关卡现在会真实打标（不再是恒为 1），并通过可选 `target_difficulty` 做多候选选择。
-`data/levels.json` 与 `data/levels-pool.json` 仍是 2026-12-04 的旧标签，本轮未原地重标。
+`data/levels.json`（1/8/15）与 `data/levels-pool.json`（29/36/100）已于 2026-12-05 按 `difficulty-v1` 原地重标。
 
 ### 3.9 特殊关编号映射
 第 5 的倍数关启用特殊规则，**玩法逻辑不变**（内部仍按 1~N 连线，生成器 / 求解器 / 钥匙锁零改动），

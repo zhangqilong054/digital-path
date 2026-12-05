@@ -1,12 +1,17 @@
 ## 唯一解 / 搜索统计内核（纯逻辑，不依赖引擎节点）
 ##
 ## 从 generator.gd 抽出，供生成器、难度评价器和回归脚本共用同一套搜索口径。
-## 统计字段与 tools/difficulty.mjs 的 countSolutions 保持同口径：
-##   nodes        所有搜索层数（含线索层）
-##   trial_nodes  只统计非线索格的尝试次数，gf = trial_nodes / 空格数
-##   backtracks   失败分支数
-##   max_depth    搜索到的最深数字
-##   max_branching 单节点最大候选数
+##
+## 与 tools/difficulty.mjs:countSolutions / Python gf_solver.count_solutions 对齐的部分：
+##   count        解数（到 limit 即停）
+##   exhausted    == Node 的 hitBudget：预算耗尽，count 不可信
+##   trial_nodes  == Node 的 nodes：只统计非线索格的尝试次数，gf = trial_nodes / 空格数
+##   backtracks / max_depth / max_branching
+## 本实现额外统计 nodes = 所有搜索层数（含线索层），仅供本地实验观察，
+## 与 Node 的 nodes 不是同一口径；跨实现比较只用 trial_nodes。
+##
+## 搜索从 k=1 起，不假设「数字 1 必为线索」：若 1 无固定线索，会在全盘枚举它的落点，
+## 与 Node / Python 完全一致（关卡包仍由 levels.gd 强制 1 必须是线索）。
 
 extends RefCounted
 
@@ -41,7 +46,7 @@ static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, b
 		width = 0
 	var state: Array = [0, 0, false, 0, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes
 	var conn: Dictionary = build_conn_state(n, clue_at, num_of, width)
-	solve_dfs(2, n, nb, num_of, cell_of, limit, state, budget, conn)
+	solve_dfs(1, n, nb, num_of, cell_of, limit, state, budget, conn)
 	var res: Dictionary = {"count": state[0], "nodes": state[1], "exhausted": state[2],
 		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5],
 		"trial_nodes": state[6]}
@@ -162,26 +167,27 @@ static func candidate_ok(c: int, k: int, n: int, nb: Array, cell_of: Array, conn
 static func solve_dfs(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int, conn: Dictionary = {}) -> bool:
 	if state[0] >= limit:
 		return true
-	if state[1] > budget:
-		state[2] = true
-		return true
 	if k > n:
 		state[0] += 1
 		return state[0] >= limit
 	state[1] += 1
 	if k > int(state[4]):
 		state[4] = k
-	var prev: int = cell_of[k - 1]
-	if prev == -1:
-		return false
-	var fixed: int = cell_of[k]
+	# k == 1 没有前驱（cell_of[0] 恒为 -1），候选是全盘；其余层从前一格扩散。
+	var prev: int = int(cell_of[k - 1])
+	var fixed: int = int(cell_of[k])
 	if fixed != -1:
-		if not (fixed in nb[prev]):
+		if prev != -1 and not (fixed in nb[prev]):
 			return false
 		return solve_dfs(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn)
 	state[6] += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
+	# 预算按 trial_nodes 判定（Node/Python 同口径）；用含线索层的 state[1] 会让 censored 提前分叉。
+	if int(state[6]) > budget:
+		state[2] = true
+		return true
 	var placed: int = 0
-	for nx in nb[prev]:
+	var cands: Array = nb[prev] if prev != -1 else _all_cells(n)
+	for nx in cands:
 		if num_of[nx] != 0:
 			continue
 		if not candidate_ok(nx, k, n, nb, cell_of, conn):
@@ -200,3 +206,12 @@ static func solve_dfs(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, 
 		cell_of[k] = -1
 		num_of[nx] = 0
 	return false
+
+
+## 数字 1 没有固定线索时的候选全集（全盘）。
+static func _all_cells(n: int) -> Array:
+	var out: Array = []
+	out.resize(n)
+	for i in range(n):
+		out[i] = i
+	return out

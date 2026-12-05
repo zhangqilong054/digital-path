@@ -6,23 +6,6 @@
     "budget": 200000,
     "logic_max_passes": 60
   },
-  "transforms": [
-    "identity",
-    "rot180",
-    "flip_h",
-    "flip_v"
-  ],
-  "features": {
-    "gf": {
-      "aggregate": "median",
-      "transform": "log1p",
-      "unit": "trial_nodes / blanks"
-    },
-    "logic": {
-      "feature": "stuck_ratio",
-      "unit": "stuck_remaining / n"
-    }
-  },
   "normalization": {
     "log_gf": {
       "mean": 1.5488034336720515,
