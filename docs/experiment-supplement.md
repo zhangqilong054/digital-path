@@ -31,6 +31,11 @@
 | 输出 | `[verify] 共 3394 项断言，失败 0 项` |
 | 退出码 | 0 |
 
+> **同日重构后注记**：为分层，`res://tools/verify_core.gd` 已迁至 `res://tools/tests/verify_core.gd`；
+> `board.gd` 的网格几何 / 钥匙派生 / 星级 / 存档分别抽到 `grid.gd`、`items.gd`、`scoring.gd`、`save.gd`。
+> 因此上表的命令路径与 §1.2 的 `board.gd` 哈希不再适用，重构后基线为 **3422 项断言，失败 0 项**
+> （新增 28 项弹窗流程断言）。§2 中的 `Board.build_grid()` 现为 `Grid.build_grid()`，语义未变。
+
 ### 1.2 解读要点
 
 1. **输出中会有 `ERROR: [levels] 关卡包非法: ...` 日志**，来自 `_verify_levels_validation()` 故意构造的坏数据（非整数、路径断裂、钥匙锁序错误等）负向测试。这些不是回归失败；唯一判定依据是最后一行的失败计数与退出码。
