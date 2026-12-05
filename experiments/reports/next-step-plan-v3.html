@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Path 下一步方案 v3：从技术验证到体验验证</title>
+<style>
+  :root{
+    --paper:#f7f3e8; --card:#fffdf6; --ink:#3b3026; --muted:#7b6e5d;
+    --line:#ded2b8; --accent:#b4532a; --accent2:#2f6d5a; --warn:#a33a2b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px 64px;background:var(--paper);color:var(--ink);
+    font:15px/1.75 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  h2{font-size:19px;margin:34px 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  h3{font-size:16px;margin:20px 0 8px;color:var(--accent2)}
+  p{margin:8px 0}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:18px 22px;margin:14px 0;box-shadow:0 1px 2px rgba(80,60,30,.05)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+  .kpi b{display:block;font-size:21px;color:var(--accent);line-height:1.3}
+  .kpi span{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;background:var(--card);font-size:14px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f0e8d4;font-weight:600;white-space:nowrap}
+  code{font-family:Consolas,"SF Mono",monospace;background:#efe7d5;padding:1px 5px;border-radius:4px;font-size:13px}
+  .tag{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;margin-right:6px}
+  .p0{background:#f6d9cd;color:var(--warn)} .p1{background:#dcebe4;color:var(--accent2)}
+  .p2{background:#e8e1cf;color:var(--muted)}
+  .warn{border-left:4px solid var(--warn);background:#fdf1ec;padding:10px 14px;border-radius:0 8px 8px 0}
+  .ok{border-left:4px solid var(--accent2);background:#eef6f1;padding:10px 14px;border-radius:0 8px 8px 0}
+  ol,ul{padding-left:22px;margin:8px 0} li{margin:5px 0}
+  .small{font-size:13px;color:var(--muted)}
+  .strike{text-decoration:line-through;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Digital Path 下一步方案 v3</h1>
+<div class="sub">依据：ChatGPT 审查报告（2026-12-05 15:47）+ 本地/远端真实状态核验 · 2026-12-05 · 主分支 HEAD = <code>07dc0cd</code><br>
+定位：从「生成器技术验证」转向「难度校准 + 体验验证」</div>
+
+<div class="grid">
+  <div class="kpi"><b>误报</b><span>ChatGPT 的头号 P0「源码与报告不一致」不成立 —— 远端源码哈希与本地一致</span></div>
+  <div class="kpi"><b>属实</b><span>回归测试确实缺连通性/分布专项断言，3394/0 不覆盖 P2 结论</span></div>
+  <div class="kpi"><b>28/37/35</b><span>候选阈值 4/8 的三档分布（baseline_003 实测），优于 6/12 的 51/29/20</span></div>
+  <div class="kpi"><b>4 阶段</b><span>S1 澄清 → S2 回归固化 → S3 阈值校准 → S4 玩家实验</span></div>
+</div>
+
+<h2>0. 先纠正报告的头号结论（本次已核验）</h2>
+<div class="card">
+<div class="warn"><b>ChatGPT 报告 P0：「GitHub main 的 generator.gd 仍是 range(2) + _adj_penalty，没有 P2 修改」—— 这是误报。</b></div>
+<p>我用 <code>git show origin/main:scripts/core/generator.gd</code> 直接读取远端对象（绕过 raw CDN 缓存），实测：</p>
+<table>
+<tr><th>检查项</th><th>ChatGPT 声称</th><th>远端真实值</th></tr>
+<tr><td><code>range(2)</code></td><td>存在（2 passes）</td><td><b>0 处</b></td></tr>
+<tr><td><code>range(4)</code></td><td>不存在</td><td><b>1 处</b>（4 passes）</td></tr>
+<tr><td><code>randi_range</code>（洗牌）</td><td>不存在</td><td><b>2 处</b></td></tr>
+<tr><td><code>_connected_after</code></td><td>不存在</td><td><b>2 处</b></td></tr>
+<tr><td>文件 SHA-256 哈希</td><td>—</td><td>远端 <code>04165dae</code> = 本地 <code>04165dae</code></td></tr>
+</table>
+<p class="small">根因：ChatGPT 读的是 <code>raw.githubusercontent.com</code> 的 CDN 缓存旧版本（URL 还带 <code>utm_source</code> 参数），
+且它自己在末尾声明「未克隆仓库、未运行 Godot、属静态检查而非独立复现」。本地于 15:38 已推送并回验远端 HEAD
+= <code>07dc0cd</code>，tree 哈希与本地一致。</p>
+<div class="ok"><b>结论：阶段 A 的「确认 P2 修改是否已提交/推送」已完成，无需动作。</b> 不要把精力花在重新提交已同步的代码上。</div>
+</div>
+
+<h2>1. 报告哪些主张成立</h2>
+<div class="card">
+<table>
+<tr><th>报告主张</th><th>核验</th><th>处置</th></tr>
+<tr><td>公开仓库源码与 P2 报告不一致</td><td><b>误报</b>（CDN 缓存）</td><td>不行动；如需防复发，文档加"以 git show 为准"注记</td></tr>
+<tr><td>回归测试缺 connectedAfter / 分布专项断言</td><td><b>属实</b>：<code>verify_core.gd</code> 中 connected/quadrant/jaccard/gf 命中均为 0</td><td>进入 S2，最高优先级</td></tr>
+<tr><td>3394/0 不能证明 P2 结论固化</td><td><b>属实</b></td><td>同 S2</td></tr>
+<tr><td>6/12 阈值区分度不足</td><td><b>属实</b>：新分布下 51/29/20，八成关卡落前两档</td><td>进入 S3（暂不 relabel）</td></tr>
+<tr><td>Jaccard 不等于玩家体验重复</td><td><b>属实</b>，且项目已用零模型限定其解释边界</td><td>S4 用玩家数据建立联系</td></tr>
+<tr><td>P1 应挖掘推理步数/停滞次数/规则需求</td><td><b>方向合理</b>，当前 evaluate.py 已输出 steps 字段</td><td>S4 扩展，非本轮必做</td></tr>
+</table>
+</div>
+
+<h2>2. 执行方案</h2>
+
+<h3><span class="tag p0">S1</span> 澄清与防复发（本轮已完成大部分）</h3>
+<div class="card">
+<ul>
+<li>✅ 已核验远端 HEAD/tree 与本地一致，P2 源码已在 main。</li>
+<li>✅ 已确认工作区仅 <code>.workbuddy/memory/</code> 本地记录，约定不入库。</li>
+<li>□ 在 <code>experiments/reports/execution-report.html</code> 加一行注记：「核验远端源码请用 <code>git show origin/main:...</code>，raw 链接可能命中 CDN 缓存」。</li>
+</ul>
+<p class="small">风险：无。改动仅文档一行，不改代码、不改数据。</p>
+</div>
+
+<h3><span class="tag p1">S2</span> 把 P2 实验结论固化为自动回归（建议本轮执行）</h3>
+<div class="card">
+<p>报告指出的真实缺口：3394 项断言只测「单关唯一解 + 字段合法」，不测「300 关的空间分布 / gf / 连通性剪枝正确性」。
+方案：新建独立 headless 脚本 <code>tools/verify_generation_distribution.gd</code>，不塞进 <code>verify_core.gd</code>（保持核心回归稳定）。</p>
+<table>
+<tr><th>断言组</th><th>内容</th><th>阈值</th></tr>
+<tr><td>空间分布</td><td>生成 N 关（默认 60，可配），统计四象限线索密度</td><td>每象限 0.50–0.70</td></tr>
+<tr><td>位置多样性</td><td>位置 Jaccard 均值，与零模型对照</td><td>≤ 0.50（当前 0.4299）</td></tr>
+<tr><td>gf 口径</td><td><code>trial_nodes_final / 空格数</code> 中位数</td><td>3.0–9.0（当前 5.75）</td></tr>
+<tr><td>剪枝有效性</td><td>同一批关卡，开/关连通性剪枝的解数一致（都=1），剪枝版节点数 ≤ 非剪枝版</td><td>严格不等式</td></tr>
+<tr><td>生成效率</td><td>单关耗时中位数</td><td>&lt; 3000 ms（当前 799 ms）</td></tr>
+</table>
+<p><b>验收</b>：脚本独立运行，输出 <code>[dist-verify] N 项断言，失败 M 项</code>；全通过才把命令追加到 README 的回归章节。
+<b>非破坏性</b>：不改 <code>generator.gd</code>、不改 baseline、不重生成 300 关。</p>
+<div class="warn">注意：当前 <code>generator.gd:_solve()</code> 的 <code>conn</code> 参数默认空字典，手动调用可绕过剪枝——
+这正好为「剪枝开/关对比」断言提供入口，无需改源码。</div>
+</div>
+
+<h3><span class="tag p2">S3</span> 难度阈值校准（本轮只做离线分析，不改标签）</h3>
+<div class="card">
+<p>已用 baseline_003 的 300 关实测候选阈值的分档影响：</p>
+<table>
+<tr><th>阈值</th><th>档1</th><th>档2</th><th>档3</th><th>评价</th></tr>
+<tr><td>6/12（现状）</td><td>51%</td><td>29%</td><td>20%</td><td>过宽松，八成落前两档</td></tr>
+<tr><td><b>4/8</b></td><td>28%</td><td>37%</td><td>35%</td><td><b>接近均衡，推荐候选</b></td></tr>
+<tr><td>5/10</td><td>38%</td><td>36%</td><td>26%</td><td>次选，档3 偏少</td></tr>
+</table>
+<p class="small">gf 分位：p25=3.66 / p33=4.32 / p50=5.75 / p67=8.22 / p75=10.21。4/8 约对应 p33/p67，是分位意义上的自然切点。</p>
+<p><b>本轮动作</b>：产出 <code>experiments/reports/difficulty-recalibration.md</code>，记录候选分布与推荐；
+<b>不执行</b> <code>--relabel</code>，不改 <code>data/*.json</code> 的 difficulty。待 S4 玩家数据回来后定稿。</p>
+</div>
+
+<h3><span class="tag p2">S4</span> 玩家实验设计（需你确认后才启动）</h3>
+<div class="card">
+<p>报告的核心判断成立：目前只证明了技术指标改善，未证明体验提升。但阶段 C「招募 10–20 人」对个人项目成本高，
+建议先做<b>低成本自测版</b>：</p>
+<ol>
+<li>从 baseline_003 按 gf 三档各抽 5 关（4/8 阈值），共 15 关，打乱顺序。</li>
+<li>自己（或 1–2 位同伴）盲测：记录完成时间、错误次数、提示次数、主观难度 1–5。</li>
+<li>检验Spearman：主观难度 vs gf、vs 逻辑求解器 steps / 规则需求数。</li>
+<li>若 ρ(主观难度, gf) ≥ 0.5，则 gf 可作难度代理指标；否则 needing 新特征（转向次数、分叉数等）。</li>
+</ol>
+<p class="small">这一步依赖真人参与，无法由我单独完成。我可以准备关卡清单、记录模板与统计脚本，实际试玩由你执行。</p>
+</div>
+
+<h2>3. 范围与授权边界</h2>
+<table>
+<tr><th>阶段</th><th>是否本轮执行</th><th>改动边界</th></tr>
+<tr><td>S1 澄清注记</td><td>是</td><td>报告 HTML 加一行注记</td></tr>
+<tr><td>S2 自动回归</td><td><b>建议本轮执行</b></td><td>新建 1 个 Godot 脚本 + README 回归章节追加；不改生成器/baseline</td></tr>
+<tr><td>S3 阈值分析</td><td>是（仅离线）</td><td>新建 1 份报告；不改 data/*.json、不 relabel</td></tr>
+<tr><td>S4 玩家实验</td><td>否，需确认</td><td>本轮最多准备材料，实际试玩由用户完成</td></tr>
+</table>
+<div class="warn"><b>明确不做</b>：不改生成算法、不重生成 300 关、不覆盖任何 baseline、不改 difficulty 标签、
+不招募真人、不推额外 commit（除非你要求）。</div>
+
+<h2>4. 一句话总结</h2>
+<div class="card">
+<b>ChatGPT 这次抓到的"源码不一致"是 CDN 缓存误报，头号 P0 可以撤销；但它指出的"回归不覆盖 P2 结论"和"6/12 区分度不足"是真的。
+下一步重心：S2 把分布/剪枝/gf 固化成独立自动回归，S3 离线记录 4/8 候选方案（不改标签），S4 等你确认后做低成本玩家实验。</b>
+</div>
+
+</div>
+</body>
+</html>

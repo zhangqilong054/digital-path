@@ -176,6 +176,10 @@ baseline_001/002/003 三份冻结快照与 M1 改造前快照均保留原位。<
 <tr><td>P1 判据假设</td><td>ρ ≤ −0.3 不成立，逻辑可解与搜索节点正交</td><td>以玩家数据而非搜索节点校准难度</td></tr>
 </table>
 <p class="small">以上均需用户确认后执行；本轮未改任何 difficulty 标签，未触碰玩法逻辑。</p>
+<div class="warn"><b>远端核验防复发注记：</b>核验 GitHub 上的源码版本请用
+<code>git show origin/main:scripts/core/generator.gd</code> 直接读取 git 对象（可先 <code>git fetch origin</code>），
+不要依赖 <code>raw.githubusercontent.com</code> 链接——它可能命中 CDN 缓存返回旧版本。
+2026-12-05 15:47 的审查报告误判「P2 修改未推送」即源于此；实测远端 HEAD/tree 与本地一致。</div>
 </div>
 
 <div class="card small">

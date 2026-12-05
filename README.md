@@ -66,6 +66,9 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 
 # 主场景冒烟，跑 120 帧后退出
 "$GODOT" --headless --path . --quit-after 120
+
+# 生成分布回归（60 关约 85 秒；--count 10 可快速自测）
+"$GODOT" --headless --path . --script res://tools/verify_generation_distribution.gd -- --count 60
 ```
 
 当前输出：
@@ -73,9 +76,17 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 ```
 [verify] digital-path 核心逻辑回归开始
 [verify] 共 3394 项断言，失败 0 项
+
+[dist-verify] 分布回归开始，样本 60 关
+[dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
+[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.97  耗时中位 = 964ms
+[dist-verify] 剪枝节点中位：开 504 / 关 665（减少 24%）
+[dist-verify] 11 项断言，失败 0 项
 ```
 
 回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
+
+生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
 ## 离线关卡生成器
 
