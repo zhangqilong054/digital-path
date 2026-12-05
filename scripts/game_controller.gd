@@ -23,7 +23,6 @@ const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 const GEN_CLUES := 60
 const BACKLOG_LIMIT := 24
 const DESIGN_W := 720.0
-const DESIGN_H := 1280.0
 const MAX_ERRORS := 3
 const HINT_BUDGET := 3
 

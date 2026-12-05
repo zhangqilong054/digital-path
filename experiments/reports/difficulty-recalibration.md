@@ -3,7 +3,7 @@
 日期：2026-12-05
 依据：`experiments/baseline/baseline_003.jsonl`（300 关，carve 洗牌 + 连通性剪枝）
 gf 定义：`trial_nodes_final / (100 - clue_count)`，与 `tools/gen-levels.mjs` 的 `nodes` 同口径
-状态：**仅离线分析。未执行 `--relabel`，未改 `data/*.json` 的 difficulty 字段。**
+状态：**仅离线分析。本轮未执行 4/8 的 `--relabel`；`data/*.json` 保持 2026-12-04 的 6/12 口径标签（static 3/15/6、pool 68/47/50），本轮未再改动。**
 
 ## 1. 为什么要重校准
 
@@ -31,8 +31,8 @@ gf 分位（300 关）：p25=3.66 / p33=4.32 / p50=5.75 / p67=8.22 / p75=10.21�
 
 1. gf 是**求解器搜索代价**的代理，不是玩家体感难度的代理。目前没有真人数据证明二者单调相关。
 2. 三星目标时间（150/240/330 秒）是按旧标签设计的，改档后必须同步复核，否则星级判定失真。
-3. `data/levels.json`（24 关）与 `data/levels-pool.json`（165 关）用的是线索数分档标签，与 gf 标签不同源；
-   `--relabel` 会改写这些文件，属于破坏性操作，需单独授权。
+3. `data/levels.json`（24 关）与 `data/levels-pool.json`（165 关）已按 6/12 的 gf 阈值重标（2026-12-04），与推荐的 4/8 不同源；
+   再次 `--relabel` 会改写这些文件，属于破坏性操作，需单独授权。
 
 ## 4. 定稿条件（S4 之后）
 
@@ -46,8 +46,8 @@ gf 分位（300 关）：p25=3.66 / p33=4.32 / p50=5.75 / p67=8.22 / p75=10.21�
 
 ## 5. 本轮未做的动作（明确记录）
 
-- 未执行 `--relabel`
-- 未修改 `data/levels.json` / `data/levels-pool.json` 的 difficulty
+- 未执行 4/8 的 `--relabel`
+- 本轮未修改 `data/levels.json` / `data/levels-pool.json` 的 difficulty
 - 未修改 `Board.target_seconds()` 的 150/240/330
 - 未修改 `scripts/core/generator.gd`
 

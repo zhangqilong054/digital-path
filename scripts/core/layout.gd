@@ -9,7 +9,6 @@
 extends RefCounted
 
 const DESIGN_W := 720.0
-const DESIGN_H := 1280.0
 
 
 static func compute_hud_layout(
