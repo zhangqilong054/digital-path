@@ -32,7 +32,8 @@
   pre{margin:10px 0 0;padding:12px 14px;background:#2f2a25;color:#f4efe7;border-radius:8px;
     overflow-x:auto;font:12.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
   pre .c{color:#a89a8a}
-  .cfg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 4px}
+  .cfg{display:grid;grid-template-columns:1fr 1fr 150px;gap:12px;margin:0 0 4px}
+  @media (max-width:720px){ .cfg{grid-template-columns:1fr} }
   label.f{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
   input[type=text],input[type=number],select,textarea{
     font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;
@@ -135,9 +136,16 @@
         <label class="f" for="proj">项目目录</label>
         <input type="text" id="proj" spellcheck="false">
       </div>
+      <div>
+        <label class="f" for="shell">终端</label>
+        <select id="shell">
+          <option value="powershell">PowerShell</option>
+          <option value="posix">cmd / bash</option>
+        </select>
+      </div>
     </div>
     <pre id="tpl"></pre>
-    <p class="hint">用编辑器的话：运行 → 运行带参数，填 <code>--board 4</code>（编辑器会自动把它放到 <code>--</code> 之后）；用上面这条命令行时，<code>--</code> 不能省，否则参数到不了游戏。</p>
+    <p class="hint">PowerShell 里路径带引号调用 exe，前面必须有调用运算符 <code>&amp;</code>，否则会报「意外的标记 path」；<code>cmd</code> 和 <code>bash</code> 不需要，切成「cmd / bash」即可。<br>用编辑器的话：运行 → 运行带参数，填 <code>--board 4</code>（编辑器会自动把它放到 <code>--</code> 之后）；用上面这条命令行时，<code>--</code> 不能省，否则参数到不了游戏。</p>
   </div>
 
   <h2 style="margin:26px 0 10px">记录表</h2>
@@ -261,7 +269,8 @@
     }catch(e){ return empty; }
   }
   function save(){
-    var d = {rows: state, cfg:{godot:$("godot").value, proj:$("proj").value}};
+    var c = cfg();
+    var d = {rows: state, cfg:{godot:c.godot, proj:c.proj, shell:c.shell}};
     try{
       localStorage.setItem(KEY, JSON.stringify(d));
       flash("已自动保存 " + new Date().toLocaleTimeString("zh-CN",{hour12:false}));
@@ -279,12 +288,15 @@
   function cfg(){
     return {
       godot: $("godot").value.trim(),
-      proj:  $("proj").value.trim()
+      proj:  $("proj").value.trim(),
+      shell: $("shell").value
     };
   }
   function command(board){
     var c = cfg();
-    return '"' + c.godot + '" --path "' + c.proj + '" -- --board ' + board;
+    // PowerShell 调用带引号的 exe 必须用调用运算符 &；cmd / bash 直接写路径即可
+    var base = '"' + c.godot + '" --path "' + c.proj + '" -- --board ' + board;
+    return c.shell === "powershell" ? "& " + base : base;
   }
   function esc(s){
     return String(s).replace(/[&<>"]/g, function(ch){
@@ -560,11 +572,14 @@
       var i = parseInt(b.getAttribute("data-copy"), 10);
       copy(command(LEVELS[i].board), "已复制第 " + LEVELS[i].seq + " 关的启动命令");
     });
-    ["godot","proj"].forEach(function(id){
-      $(id).addEventListener("input", function(){
+    ["godot","proj","shell"].forEach(function(id){
+      var el = $(id);
+      var on = function(){
         $("tpl").textContent = command("N");
         save();
-      });
+      };
+      el.addEventListener("input", on);
+      el.addEventListener("change", on);
     });
     $("csv").addEventListener("click", function(){
       download("s4-playtest.csv", csvText(), "text/csv;charset=utf-8");
@@ -585,6 +600,7 @@
     $("godot").value = (d.cfg && d.cfg.godot) ||
       "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe";
     $("proj").value = (d.cfg && d.cfg.proj) || "E:/app/games/digital-path";
+    $("shell").value = (d.cfg && d.cfg.shell) || "powershell";
     $("tpl").innerHTML = '<span class="c"># 每关只换最后的 --board N</span>\n' + esc(command("N"));
     renderRows(); renderRef(); bind(); renderStats();
   }
