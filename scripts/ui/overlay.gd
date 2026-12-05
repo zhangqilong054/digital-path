@@ -10,7 +10,7 @@ const NPTheme = preload("res://scripts/ui/theme.gd")
 
 
 ## 生成弹窗描述。kind: "finish" / "fail" / "confirm"
-## finish: stars / star_pulse / seconds / linked / total / has_next / left
+## finish: stars / star_pulse / seconds / linked / total / has_next
 ## confirm: message
 ## 返回 { panel, title, title_size, title_y, lines, buttons }，未识别的 kind 返回空字典。
 static func spec(kind: String, w: float, h: float, data: Dictionary) -> Dictionary:
@@ -22,7 +22,8 @@ static func spec(kind: String, w: float, h: float, data: Dictionary) -> Dictiona
 			if pulse > 0.0:
 				scale = 1.0 + 0.5 * sin((0.34 - pulse) / 0.34 * PI)
 			var has_next: bool = bool(data.get("has_next", true))
-			var next_label: String = "下一关 (%d)" % maxi(int(data.get("left", 3)), 0) if has_next else "再来一关"
+			# 结算停留多久由玩家决定：不再倒计时自动跳关，避免打断看结算与听音效
+			var next_label: String = "下一关" if has_next else "再来一关"
 			return {
 				"panel": Rect2(w / 2.0 - 310.0, cy - 220.0, 620.0, 440.0),
 				"title": "通 关", "title_size": 46, "title_y": cy - 160.0,

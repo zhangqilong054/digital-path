@@ -1,34 +1,31 @@
-## 平台适配层：音乐 / 音效 / 震动 / 三项设置持久化。
-## 业务层只通过 Platform.get_instance() 访问平台能力，不直接碰具体平台 API。
+## 平台适配层：用户设置的持久化 + 震动。音频播放本身在 scripts/audio/audio_manager.gd。
+##
+## 边界：本文件只回答「用户选了什么」，不碰 AudioStreamPlayer / 音频总线。
+## 业务层只通过 Platform.get_instance() 读写设置；设置变化后由 game_controller
+## 调用 AudioManager.apply_settings() 推入播放层，两层之间没有反向依赖。
+##
+## 设置一律沿用旧版的单文件纯文本（`user://*.txt`），不改成 JSON：
+## 老玩家的三份开关文件原样可读，新增的两份音量文件缺失时回落到默认值，
+## 因此不存在「迁移一次、失败就丢设置」的风险。
 
 extends RefCounted
 
 const MUTED_FILE := "user://number-path-sound-muted.txt"
 const MUSIC_FILE := "user://number-path-music-on.txt"
 const VIBRATION_FILE := "user://number-path-vibration-on.txt"
-const MAX_GAIN := 0.08
-const MAX_DURATION := 0.18
-const RATE := 22050
+const MUSIC_VOLUME_FILE := "user://number-path-music-volume.txt"
+const SFX_VOLUME_FILE := "user://number-path-sfx-volume.txt"
 
-const SOUND_TONES: Dictionary = {
-	"place": [[440.0, 440.0, 0.0, 0.08, MAX_GAIN]],
-	"link": [[660.0, 660.0, 0.0, 0.09, MAX_GAIN]],
-	"key": [[880.0, 880.0, 0.0, 0.06, MAX_GAIN], [1320.0, 1320.0, 0.06, 0.07, MAX_GAIN]],
-	"error": [[220.0, 140.0, 0.0, 0.14, MAX_GAIN]],
-	"win": [[523.0, 523.0, 0.0, 0.05, MAX_GAIN], [659.0, 659.0, 0.05, 0.05, MAX_GAIN],
-		[784.0, 784.0, 0.1, 0.05, MAX_GAIN]],
-	"hint": [[1200.0, 1200.0, 0.0, 0.04, 0.05]],
-}
+const DEFAULT_MUSIC_VOLUME := 0.65
+const DEFAULT_SFX_VOLUME := 0.8
 
 static var _instance: RefCounted = null
 
-var _player: AudioStreamPlayer = null
-var _music_player: AudioStreamPlayer = null
-var _streams: Dictionary = {}
 var _muted_cache: Variant = null
 var _music_cache: Variant = null
 var _vibration_cache: Variant = null
-var _music_stream: AudioStreamWAV = null
+var _music_volume_cache: Variant = null
+var _sfx_volume_cache: Variant = null
 
 
 static func get_instance():
@@ -37,52 +34,18 @@ static func get_instance():
 	return _instance
 
 
-func attach_player(player: AudioStreamPlayer) -> void:
-	_player = player
-
-
-func attach_music_player(player: AudioStreamPlayer) -> void:
-	_music_player = player
-	_apply_music()
-
+# ---------- 音乐 / 音效 / 震动 开关 ----------
 
 func is_muted() -> bool:
 	if _muted_cache != null:
 		return bool(_muted_cache)
-	var v: bool = false
-	if FileAccess.file_exists(MUTED_FILE):
-		var f := FileAccess.open(MUTED_FILE, FileAccess.READ)
-		if f != null:
-			v = f.get_as_text().strip_edges() == "true"
-			f.close()
-	_muted_cache = v
-	return v
+	_muted_cache = _read_bool(MUTED_FILE, false)
+	return bool(_muted_cache)
 
 
 func set_muted(value: bool) -> void:
 	_muted_cache = value
 	_write_bool(MUTED_FILE, value)
-
-
-## ---------- 设置：音乐 / 音效 / 震动 ----------
-
-static func _read_bool(path: String, default: bool) -> bool:
-	if not FileAccess.file_exists(path):
-		return default
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return default
-	var v: bool = f.get_as_text().strip_edges() == "true"
-	f.close()
-	return v
-
-
-static func _write_bool(path: String, value: bool) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string("true" if value else "false")
-	f.close()
 
 
 func is_sound_on() -> bool:
@@ -103,7 +66,6 @@ func is_music_on() -> bool:
 func set_music_on(value: bool) -> void:
 	_music_cache = value
 	_write_bool(MUSIC_FILE, value)
-	_apply_music()
 
 
 func is_vibration_on() -> bool:
@@ -118,19 +80,35 @@ func set_vibration_on(value: bool) -> void:
 	_write_bool(VIBRATION_FILE, value)
 
 
-func _apply_music() -> void:
-	if _music_player == null:
-		return
-	if not is_music_on():
-		_music_player.stop()
-		return
-	if _music_stream == null:
-		_music_stream = _make_music()
-	if _music_player.stream != _music_stream:
-		_music_player.stream = _music_stream
-	if not _music_player.playing:
-		_music_player.play()
+# ---------- 音量（线性 0–1，转 dB 由 AudioManager 负责） ----------
 
+func is_music_volume() -> float:
+	if _music_volume_cache != null:
+		return float(_music_volume_cache)
+	_music_volume_cache = _read_float(MUSIC_VOLUME_FILE, DEFAULT_MUSIC_VOLUME)
+	return float(_music_volume_cache)
+
+
+func set_music_volume(value: float) -> void:
+	var v: float = clampf(value, 0.0, 1.0)
+	_music_volume_cache = v
+	_write_float(MUSIC_VOLUME_FILE, v)
+
+
+func is_sfx_volume() -> float:
+	if _sfx_volume_cache != null:
+		return float(_sfx_volume_cache)
+	_sfx_volume_cache = _read_float(SFX_VOLUME_FILE, DEFAULT_SFX_VOLUME)
+	return float(_sfx_volume_cache)
+
+
+func set_sfx_volume(value: float) -> void:
+	var v: float = clampf(value, 0.0, 1.0)
+	_sfx_volume_cache = v
+	_write_float(SFX_VOLUME_FILE, v)
+
+
+# ---------- 震动 ----------
 
 func vibrate(kind: String) -> void:
 	if not is_vibration_on() or not OS.has_feature("mobile"):
@@ -139,82 +117,45 @@ func vibrate(kind: String) -> void:
 	Input.vibrate_handheld(ms)
 
 
-func play_sound(kind: String) -> void:
-	if is_muted() or _player == null:
+# ---------- 读写 ----------
+
+static func _read_bool(path: String, default: bool) -> bool:
+	if not FileAccess.file_exists(path):
+		return default
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return default
+	var v: bool = f.get_as_text().strip_edges() == "true"
+	f.close()
+	return v
+
+
+static func _write_bool(path: String, value: bool) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
 		return
-	if not SOUND_TONES.has(kind):
+	f.store_string("true" if value else "false")
+	f.close()
+
+
+## 非法内容（空文件 / 非数字 / 超范围）一律回落到默认值并夹取到 0–1，
+## 与存档解析的容错方向一致：坏数据不能把音量变成 0 或 1 以外的值。
+static func _read_float(path: String, default: float) -> float:
+	if not FileAccess.file_exists(path):
+		return default
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return default
+	var text: String = f.get_as_text().strip_edges()
+	f.close()
+	if not text.is_valid_float():
+		return default
+	return clampf(text.to_float(), 0.0, 1.0)
+
+
+static func _write_float(path: String, value: float) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
 		return
-	if not _streams.has(kind):
-		_streams[kind] = _make_stream(SOUND_TONES[kind])
-	if _streams[kind] == null:
-		return
-	_player.stream = _streams[kind]
-	_player.play()
-
-
-## 7.4 秒循环背景音乐：C 大调分解和弦，尾部留静音避免循环爆音。
-static func _make_music() -> AudioStreamWAV:
-	var notes: Array = [
-		[261.63, 0.0, 0.46], [329.63, 0.46, 0.46], [392.00, 0.92, 0.46], [523.25, 1.38, 0.46],
-		[392.00, 1.84, 0.46], [329.63, 2.30, 0.46], [293.66, 2.76, 0.46], [349.23, 3.22, 0.46],
-		[440.00, 3.68, 0.46], [587.33, 4.14, 0.46], [440.00, 4.60, 0.46], [349.23, 5.06, 0.46],
-		[329.63, 5.52, 0.46], [392.00, 5.98, 0.46], [349.23, 6.44, 0.46], [0.0, 6.90, 0.50],
-	]
-	var count: int = int(7.4 * RATE)
-	var pcm := PackedByteArray()
-	pcm.resize(count * 2)
-	for i in range(count):
-		var t: float = float(i) / float(RATE)
-		var mixed: float = 0.0
-		for note in notes:
-			var f: float = float(note[0])
-			if f <= 0.0:
-				continue
-			var offset: float = float(note[1])
-			var dur: float = float(note[2])
-			var local: float = t - offset
-			if local < 0.0 or local >= dur:
-				continue
-			var env: float = minf(1.0, local / 0.06) * minf(1.0, (dur - local) / 0.12)
-			mixed += sin(TAU * f * local) * env * 0.045
-		var sample: int = int(clampf(mixed, -1.0, 1.0) * 32767.0)
-		pcm[i * 2] = sample & 0xFF
-		pcm[i * 2 + 1] = (sample >> 8) & 0xFF
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = RATE
-	wav.stereo = false
-	wav.data = pcm
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = count
-	return wav
-
-
-## 用 PCM 合成短音，和 Web 版 WebAudio 包络一致；不引入任何音频资源。
-static func _make_stream(notes: Array) -> AudioStreamWAV:
-	var count: int = int(MAX_DURATION * RATE)
-	var pcm := PackedByteArray()
-	pcm.resize(count * 2)
-	for i in range(count):
-		var t: float = float(i) / float(RATE)
-		var mixed: float = 0.0
-		for note in notes:
-			var offset: float = float(note[2])
-			var dur: float = float(note[3])
-			var local: float = t - offset
-			if local < 0.0 or local >= dur:
-				continue
-			var f: float = float(note[0]) + (float(note[1]) - float(note[0])) * (local / dur)
-			var attack: float = minf(0.008, dur / 3.0)
-			var env: float = minf(1.0, local / maxf(attack, 0.0001)) * (1.0 - local / dur)
-			mixed += sin(TAU * f * local) * env * float(note[4])
-		var sample: int = int(clampf(mixed, -1.0, 1.0) * 32767.0)
-		pcm[i * 2] = sample & 0xFF
-		pcm[i * 2 + 1] = (sample >> 8) & 0xFF
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = RATE
-	wav.stereo = false
-	wav.data = pcm
-	return wav
+	f.store_string("%.4f" % clampf(value, 0.0, 1.0))
+	f.close()

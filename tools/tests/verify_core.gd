@@ -11,8 +11,10 @@ const Save = preload("res://scripts/core/save.gd")
 const Levels = preload("res://scripts/core/levels.gd")
 const Layout = preload("res://scripts/core/layout.gd")
 const Platform = preload("res://scripts/platform.gd")
+const AudioManager = preload("res://scripts/audio/audio_manager.gd")
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
+const LevelSession = preload("res://scripts/core/level_session.gd")
 const Generator = preload("res://scripts/core/generator.gd")
 const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 const Solver = preload("res://scripts/core/solver.gd")
@@ -497,8 +499,8 @@ func _verify_main_scene() -> void:
 	var inst = scene.instantiate()
 	get_root().add_child(inst)
 	await process_frame
-	# _ready 已执行完，此时 detach 音乐播放器，后续只测开关状态不实际播放
-	p.attach_music_player(null)
+	# _ready 已执行完；音乐已按设置关闭，BGM 流不会加载，headless 退出时不会残留
+	_check(inst._audio != null and not inst._audio.is_music_playing(), "关闭音乐时不启动 BGM")
 	# 启动进入标题页：随机抽一关，等玩家点击「第 xxx 关」
 	_check(inst._at_title, "启动后处于标题页")
 	_check(inst._hud.title_visible and inst._hud.blocks_board(), "标题页显示且挡住棋盘")
@@ -558,6 +560,54 @@ func _verify_main_scene() -> void:
 	for i in range(3):
 		var r: Rect2 = inst._hud._btns["set_row_%d" % i]["rect"]
 		inst._hud.handle_pointer(r.position + r.size / 2.0, true)
+	# 音量滑块：按下取位 → 拖动 → 松手，链条须贯通 设置 → 总线 → HUD
+	_check(inst._hud._btns.has("set_vol_0") and inst._hud._btns.has("set_vol_1"),
+		"设置面板含音乐 / 音效两条音量滑块")
+	var orig_mvol: float = p.is_music_volume()
+	var orig_svol: float = p.is_sfx_volume()
+	var vol_row: Rect2 = inst._hud._btns["set_vol_0"]["rect"]
+	var vol_bar: Rect2 = inst._hud._vol_bar_rect(vol_row)
+	var bar_y: float = vol_bar.position.y + vol_bar.size.y / 2.0
+	_check(inst._hud.handle_pointer(Vector2(vol_bar.position.x + vol_bar.size.x * 0.25, bar_y), true),
+		"音量滑块吞掉按下")
+	_check(is_equal_approx(p.is_music_volume(), 0.25),
+		"按下 25%% 位置写入 0.25，实际 %.2f" % p.is_music_volume())
+	_check(inst._hud.handle_pointer_move(Vector2(vol_bar.position.x + vol_bar.size.x * 0.9, bar_y)),
+		"拖动音量滑块被 UI 消费")
+	_check(is_equal_approx(p.is_music_volume(), 0.9), "拖到 90%%，实际 %.2f" % p.is_music_volume())
+	_check(is_equal_approx(inst._hud.music_volume, 0.9), "HUD 音乐音量与设置一致")
+	var music_bus: int = AudioServer.get_bus_index("Music")
+	_check(music_bus >= 0, "存在 Music 总线")
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(music_bus), AudioManager.music_db(0.9)),
+		"音乐音量已作用到 Music 总线")
+	_check(inst._hud.handle_pointer_release(), "松手结束拖动")
+	_check(not inst._hud.handle_pointer_move(Vector2(vol_bar.position.x + vol_bar.size.x * 0.1, bar_y)),
+		"松手后再移动不再改音量")
+	# 音效滑块独立生效，且不影响音乐音量
+	var sfx_row: Rect2 = inst._hud._btns["set_vol_1"]["rect"]
+	var sfx_bar: Rect2 = inst._hud._vol_bar_rect(sfx_row)
+	var sfx_y: float = sfx_bar.position.y + sfx_bar.size.y / 2.0
+	inst._hud.handle_pointer(Vector2(sfx_bar.position.x + sfx_bar.size.x * 0.5, sfx_y), true)
+	inst._hud.handle_pointer_release()
+	_check(is_equal_approx(p.is_sfx_volume(), 0.5), "音效滑块写入 0.5，实际 %.2f" % p.is_sfx_volume())
+	_check(is_equal_approx(p.is_music_volume(), 0.9), "调音效不影响音乐音量")
+	_check(AudioServer.get_bus_index("SFX") >= 0, "存在 SFX 总线")
+	# 还原用户音量，避免回归把设置改成测试值
+	inst.set_music_volume(orig_mvol)
+	inst.set_sfx_volume(orig_svol)
+	_check(is_equal_approx(p.is_music_volume(), orig_mvol) and is_equal_approx(p.is_sfx_volume(), orig_svol),
+		"音量设置已还原")
+	# 排版：面板必须整块落在视口内，且滑块命中矩形不能与开关行重叠（否则点开关会误触滑块）
+	var tm: Dictionary = inst._hud._settings_metrics()
+	var tpanel: Rect2 = tm["panel"]
+	_check(tpanel.position.y >= 0.0 and tpanel.end.y <= 900.0
+		and tpanel.position.x >= 0.0 and tpanel.end.x <= 720.0,
+		"标题页设置面板整块落在 720x900 内，实际 %s" % str(tpanel))
+	for i in range(3):
+		var row_r: Rect2 = inst._hud._btns["set_row_%d" % i]["rect"]
+		for j in range(2):
+			_check(not row_r.intersects(inst._hud._btns["set_vol_%d" % j]["rect"]),
+				"开关行 %d 与滑块 %d 的命中区不重叠" % [i, j])
 	inst._hud.handle_pointer(Vector2(700, 700), true)
 	_check(not inst._hud.settings_visible, "点设置外区域关闭面板")
 	# 点「第 xxx 关」开始，再固定到第 1 关做确定性输入回归
@@ -569,6 +619,17 @@ func _verify_main_scene() -> void:
 	inst.start_level(0)
 	_check(int(inst._layout["w"]) == 720 and int(inst._layout["h"]) == 900,
 		"控制器按 720x900 计算布局，实际 %s" % str(inst._layout))
+	# 游戏内设置多两个功能键，面板更高：仍需整块可见，且不与滑块重叠
+	inst._hud.show_settings(false)
+	var gm: Dictionary = inst._hud._settings_metrics()
+	var gpanel: Rect2 = gm["panel"]
+	_check(gpanel.position.y >= 0.0 and gpanel.end.y <= 900.0,
+		"游戏内设置面板整块落在视口内，实际 %s" % str(gpanel))
+	for i in range(2):
+		_check(not inst._hud._btns["set_vol_%d" % i]["rect"].intersects(inst._hud._btns["set_restart"]["rect"]),
+			"滑块 %d 不与「重新开始」重叠" % i)
+	inst._hud.hide_settings()
+	_check(not inst._hud.settings_visible, "几何检查后关闭设置面板")
 	_check(inst._board != null, "控制器已建立棋盘")
 	_check(inst._view != null and inst._hud != null, "控制器已建立 BoardView 与 HUD")
 	_check(int(inst._board.filled()) >= 44, "主场景自动进入已解锁关卡")
@@ -583,7 +644,7 @@ func _verify_main_scene() -> void:
 	_check(inst._cell_at(inst._view.get_global_transform_with_canvas() * Vector2(-40, -40)) == -1,
 		"棋盘外坐标返回 -1")
 	# 端到端输入链路：按下线索 1 → 拖到解中 2 的格子 → 松手，数字 2 应落子
-	Platform.get_instance().attach_player(null)  # 本进程后续不再产生音效对象
+	inst._audio.set_sfx_enabled(false)  # 本进程后续不再产生音效对象
 	var sol0: Array = inst._pack["levels"][0]["solution"]
 	var start_cell: int = int(sol0.find(1))
 	var next_cell: int = int(sol0.find(2))
@@ -722,10 +783,29 @@ func _verify_main_scene() -> void:
 	_check(inst._pool.count() >= 4, "关卡池启动即有棋盘，实际 %d" % inst._pool.count())
 	var no_before_next: int = inst._level_no
 	var pool_before: int = inst._pool.count()
-	inst._current_level = {}
+	var pool_head: String = String(inst._pool._ready[0].get("id", ""))
+	# 清空「当前关」必须走 discard_current：_current_level 曾经只有 getter，
+	# 直接写 {} 会被静默丢弃，于是 start_random_level() 复用了上一关、根本没取牌，
+	# 等到 next_level() 抽回同一张静态关时断言就偶发失败（已复现 4/80）。
+	inst._session.discard_current()
 	inst.start_random_level()
 	_check(inst._level_no == no_before_next, "标题页开始不改变关卡号")
 	_check(inst._pool.count() == pool_before, "取走一张后池子立即补满")
+	_check(String(inst._current_level.get("id", "")) == pool_head,
+		"开局确实从池头取牌（期望 %s，实际 %s）" % [pool_head, inst._current_level.get("id", "")])
+	# 池空兜底：从静态包随机补，但不许抽回刚玩过的那张（否则「下一关」原地重复）
+	var fb_sess = LevelSession.new()
+	fb_sess.levels = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+	fb_sess.current = {"id": "a"}
+	fb_sess.pool = null
+	var fb_prev: String = "a"
+	var fb_repeat: int = 0
+	for _i in range(60):
+		var fb_lv: Dictionary = fb_sess.next_level()
+		if String(fb_lv.get("id", "")) == fb_prev:
+			fb_repeat += 1
+		fb_prev = String(fb_lv.get("id", ""))
+	_check(fb_repeat == 0, "池空兜底连抽 60 次不与上一关重复，实际重复 %d 次" % fb_repeat)
 	_check(inst._current_level.has("clues") and inst._current_level.has("solution"),
 		"从池中取到完整关卡数据")
 	_check(int(inst._current_level["clues"].size()) == int(inst._grid["n"]),
@@ -801,15 +881,24 @@ func _verify_main_scene() -> void:
 	for fb in fspec["buttons"]:
 		f_inside = f_inside and fpanel.encloses(inst._hud._btns[String(fb["key"])]["rect"])
 	_check(f_inside, "通关按钮都落在面板内")
-	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关 (3)",
-		"倒计时初值为 3，实际 %s" % inst._hud._btns["f_next"]["text"])
-	inst._hud._process(1.2)
-	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关 (2)",
-		"倒计时递减到 2，实际 %s" % inst._hud._btns["f_next"]["text"])
+	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关",
+		"下一关按钮不带倒计时，实际 %s" % inst._hud._btns["f_next"]["text"])
+	# 取消自动跳关：停留多久都必须等玩家自己点按钮
+	inst._hud._process(10.0)
+	_check(inst._hud._modal == "finish" and dialog_log.is_empty(),
+		"结算弹窗停留 10 秒也不自动跳关")
+	# P2 结算降音量的接线：控制器每帧 diff 弹窗状态后推给 AudioManager
+	# HUD 与 controller 的 _process 顺序不保证，等两帧让 diff 必定跑过一轮
+	await process_frame
+	await process_frame
+	_check(inst._audio.music_ducked, "结算弹窗出现后音乐进入 duck 状态")
 	var replay_pos: Vector2 = inst._hud._btns["f_replay"]["rect"].position \
 		+ inst._hud._btns["f_replay"]["rect"].size / 2.0
 	_check(inst._hud.handle_pointer(replay_pos, true), "通关弹窗按钮吞掉点击")
 	_check(inst._hud._modal.is_empty(), "点击后弹窗关闭")
+	await process_frame
+	await process_frame
+	_check(not inst._audio.music_ducked, "弹窗关闭后音乐恢复原音量")
 	_check(dialog_log == ["replay"], "重玩回调触发一次，实际 %s" % str(dialog_log))
 	# 弹窗互斥：后开的顶掉先开的，按钮不残留
 	dialog_log.clear()
@@ -824,8 +913,8 @@ func _verify_main_scene() -> void:
 	_check(String(inst._hud._btns["f_next"]["text"]) == "再来一关",
 		"has_next=false 时按钮为再来一关，实际 %s" % inst._hud._btns["f_next"]["text"])
 	inst._hud._process(3.5)
-	_check(inst._hud._modal == "finish" and int(inst._hud._modal_left) == 3,
-		"has_next=false 不倒计时跳关")
+	_check(inst._hud._modal == "finish" and dialog_log.is_empty(),
+		"has_next=false 停留也不自动跳关")
 	# 取消不回调、确定回调一次
 	dialog_log.clear()
 	inst._hud.show_confirm("再来一次", func() -> void: dialog_log.append("ok"))

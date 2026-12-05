@@ -50,7 +50,8 @@
 | — | `scripts/core/level_session.gd` | 关卡来源与关卡号（静态包 / 预生成池 / 特殊规则） |
 | — | `scripts/core/stroke_input.gd` | 笔画状态机：press→move→release 事件化 |
 | — | `scripts/cli_args.gd` | 调试命令行参数解析 |
-| `assets/scripts/platform/*` | `scripts/platform.gd` | 单文件适配层：音乐 / 音效 / 震动 + 三项设置持久化 |
+| `assets/scripts/platform/*` | `scripts/platform.gd` | 设置持久化（三开关 + 两路音量）+ 震动；不碰音频播放器 |
+| — | `scripts/audio/audio_manager.gd` | BGM 资源播放 + 音效合成 + Music/SFX 双总线 + 线性音量→dB + 淡入淡出 |
 | `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关；difficulty 已于 2026-12-05 用 `difficulty-v1` 原地重标（新分布 1/8/15） |
 | `assets/resources/textures/*.png` | `assets/textures/*.png` | 原样复制，Godot 自动导入 |
 
@@ -72,8 +73,10 @@ Cocos 以画布中心为原点、y 向上；Godot `Control` 以左上角为原�
 - HUD 同样自绘，并把按钮 / 设置开关行矩形登记在 `_btns`，由控制器统一转发指针事件：
   `Hud.handle_pointer()` 返回 `true` 表示 UI 已消费，棋盘不再处理；弹窗打开时遮罩吞掉全部点击。
 - 启动进入标题页，只有一个「第 xxx 关」开始按钮和「设置」入口；关卡号从 1 起顺序递增（通关「下一关」+1），关卡内容仍随机抽取且与号无关；点击开始/退出/重开都不改关卡号，每次都是原始线索棋盘。
-- 游戏内左上角「设置」打开面板：音乐 / 音效 / 震动三个开关 + 重新开始 / 退出关卡；退出关卡回标题页，关卡号保持不变，不会重新随机抽取。
-  标题页的设置只显示三个开关，不显示游戏功能键。已移除选关、关卡解锁与固定进度。
+- 游戏内左上角「设置」打开面板：音乐 / 音效 / 震动三个开关 + 音乐、音效两条音量滑块 + 重新开始 / 退出关卡；
+  音量滑块按下即取位、可左右拖动（`Hud.handle_pointer_move()` 在棋盘之前消费事件），松手结束；
+  退出关卡回标题页，关卡号保持不变，不会重新随机抽取。
+  标题页的设置只显示三个开关与两条滑块，不显示游戏功能键。已移除选关、关卡解锁与固定进度。
 - 所有 `Control` 都是 `MOUSE_FILTER_IGNORE`，输入统一走 `GameController._unhandled_input()`，
   同时支持鼠标与触摸屏事件（含拖拽）。
 
@@ -82,10 +85,33 @@ Cocos 以画布中心为原点、y 向上；Godot `Control` 以左上角为原�
 避免 Godot 内置字体缺中文字形导致方块。
 
 ### 3.4 音频
-Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成 `AudioStreamWAV` PCM（22.05 kHz / 16 bit / 单声道），
-包络与频率包一致，仍不引入任何音频资源。背景音乐是 7.4 秒 C 大调分解和弦循环，同样在运行时合成。
-三个开关分别持久化到 `user://number-path-music-on.txt`、`user://number-path-sound-muted.txt`、
-`user://number-path-vibration-on.txt`，由 `platform.gd` 统一读写。
+音效仍是运行时合成的 `AudioStreamWAV`（22.05 kHz / 16 bit / 单声道），包络与 Web 版振荡器一致，六种音色不变。
+背景音乐改为导入的 OGG 资源 `assets/audio/music/bgm_main.ogg`：170.5 s、Vorbis q5、44.1 kHz 立体声、
+-16 LUFS / TP -2.2 dBTP；导入参数已开 `loop`、`loop_offset = 0`——接缝在素材里烘焙，不再靠尾部静音凑。
+
+播放侧由 `scripts/audio/audio_manager.gd` 统一管理，双总线 `Music` / `SFX` 各送 `Master`
+（布局在 `res://default_bus_layout.tres`）：
+- 滑块是线性 0–1，作用在总线上：`music_db(v) = -4 + linear_to_db(v)`、`sfx_db(v) = linear_to_db(v)`；
+  `v = 0` 直接落到 -80 dB，避免 `log(0)` 得到 -inf。
+- `-4 dB` 是给已归一化到 -16 LUFS 的曲目留的余量。默认 65% / 80% 下音乐与音效相差约 5.8 dB，
+  与改造前「音乐播放器固定 -6 dB」的比例基本一致，不重新调六种音效的合成参数。
+- 播放器自身的 `volume_db` 只负责淡入淡出（进入 0.8 s / 退出 0.5 s），与总线音量互不干扰。
+- 结算降音量（P2）：通关 / 失败 / 重开确认弹窗期间，播放器再压低 8 dB（0.25 s 降、0.4 s 恢复），
+  关掉弹窗即复原。作用在播放器而不是总线，滑块读数与总线值不被污染。
+  控制器每帧对 `HUD.has_modal()` 做一次 diff 后下发，因此点按钮 / 取消 / 回标题等
+  所有关闭路径都能恢复到原音量，不依赖某个回调被正确调用。
+  结算弹窗不再倒计时自动跳关——既让玩家自己决定停留多久，也让降音量与结算音效有听的时间。
+- `play_music()` 幂等：已在播放时不重启，所以切关 / 重开 / 回标题页音乐连续。
+
+设置持久化仍在 `platform.gd`，沿用单文件纯文本，新增两份音量文件
+`user://number-path-music-volume.txt`、`user://number-path-sfx-volume.txt`（缺失 / 非法内容回落 0.65 / 0.8）。
+不改 JSON 是为了零迁移：老玩家的三份开关文件原样可读，不存在「迁移一次、失败就丢设置」。
+
+**已知问题（引擎行为，非本仓库逻辑）**：headless 冒烟退出时若 BGM 正在播放，Godot 会打印
+`4 ObjectDB instances were leaked at exit` 与 `2 resources still in use`（对象均为 Ogg playback 与 `bgm_main.ogg`）。
+实测：停止音乐后等 30 帧再退出无警告，等 2 帧仍会报；提前 `stop()` / `stream = null` / `free()` 播放器都无法同步释放，
+说明混音线程需要若干个混音周期才归还 playback。音乐关闭时不出现。进程退出即销毁，无运行时影响；
+`--quit-after` 冒烟只以 SCRIPT ERROR 为门槛，不把该警告判为失败。
 
 ### 3.5 存档
 关卡进度存档已不再参与游戏流程：不解锁、不选关、不保存棋盘与成绩，退出后再次开始必然是原始布局。
@@ -93,7 +119,8 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 存档格式不属于棋盘状态机，拆分后 `board.gd` 只关心落子与连线。
 
 ### 3.6 平台适配
-`scripts/platform.gd` 是唯一接触文件存储（三项设置）、音频播放器与 `Input.vibrate_handheld` 的地方。
+`scripts/platform.gd` 只剩两件事：设置持久化（三开关 + 两路音量，`user://` 纯文本）与 `Input.vibrate_handheld`，
+不再持有任何 `AudioStreamPlayer`——播放全部在 `scripts/audio/audio_manager.gd`。
 震动开关关闭时不调用系统 API；桌面端本身不震动。后续导出微信小游戏时只需替换该文件的实现，业务层不用改。
 
 ### 3.7 关卡池与后台生成
@@ -111,6 +138,7 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 - `data/levels-pool.json`：离线预生成 165 关（10×10、60 线索），作为开局与短期兜底；
   与 `data/levels.json` 的 24 关合并成 backlog。
 - 兜底链：池 → 预生成池 → 静态 24 关随机，任何一层空了都不会卡住玩家。
+  「下一关」走静态兜底时会避开刚玩过的那张，避免池被抽空后原地重复（同 id）。
 
 离线工具 `tools/gen-levels.mjs`（零依赖 Node）与 `tools/gen-levels-cpsat.py`（OR-Tools CP-SAT，需 `ortools`）
 用于扩池或难关生成；`node tools/gen-levels.mjs --validate data/levels.json` 可校验任意关卡包，
@@ -180,11 +208,11 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 | 标题页「第 xxx 关」开始按钮、内容随机关卡、退出回标题 | 已实现 |
 | 关卡号顺序递增（下一关 +1），与随机内容解耦 | 已实现 |
 | 5 张棋盘池：玩一张销毁一张，后台生成并校验补位 | 已实现（预生成 165 关兜底） |
-| 通关结算（3 秒后自动进入下一关，内容随机） | 已实现 |
+| 通关结算（停留在弹窗等玩家选择，不自动跳关，内容随机） | 已实现 |
 | 双指标进度条（已填浅金 / 已连线满金 + 分隔线） | 已实现 |
 | 暖纸桌游色板、长屏上下信息条、提示气泡 | 已实现 |
 | 落子 / 连线 / 钥匙 / 错误 / 通关粒子动效 | 已实现 |
-| 音乐 / 音效 / 震动三个开关 + 重新开始 / 退出关卡 | 已实现（桌面 PCM） |
+| 音乐 / 音效 / 震动三个开关 + 音乐、音效两条音量滑块 + 重新开始 / 退出关卡 | 已实现 |
 | 特殊关：第 5 的倍数关等差 / 倍数显示映射，逻辑层零改动 | 已实现 |
 | `--level` / `--board` / `--debug` 调试参数 | 已实现 |
 | 统一难度模型（对称平均 gf + 逻辑特征 + 配置阈值） | 已实现（运行时真实打标；Node/Python 一致性回归） |
@@ -200,10 +228,15 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3466 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3501 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd
+
+# 音频资源 / 双总线 / 音量映射 / duck（24 项断言，无需音频设备）
+"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+  --headless --path "E:/app/games/digital-path" \
+  --script res://tools/tests/verify_audio.gd
 
 # 主场景运行 120 帧后退出；-- 后可带调试参数（如 -- --level=10 --board=2 --debug）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
@@ -225,7 +258,8 @@ python experiments/logic_solver/verify_parity.py
 道具派生约束、四种拒绝原因、多段线 / 擦除 / 手动连线去重、提示规则、星级边界、存档非法输入、
 竖屏与长屏布局、特殊关编号映射与参数轮换、坏数据校验拦截（非整数 / 路径断裂 / 钥匙锁序）、
 165 关预生成池逐关完整解重放、池连续 100 张取牌压测、生成器产出合法性（含求解统计字段）、
-特殊关×钥匙锁×撤销×提示组合、调试参数解析与 `--debug` 行为、弹窗互斥与按钮回调、
+特殊关×钥匙锁×撤销×提示组合、调试参数解析与 `--debug` 行为、
+弹窗互斥与按钮回调（含停留不自动跳关、弹窗期间音乐压低）、
 具名类型契约（邻接表边界、统计字段键集、特征与分档派生）。
 
 离线关卡包校验：

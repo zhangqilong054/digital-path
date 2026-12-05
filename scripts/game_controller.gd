@@ -24,6 +24,7 @@ const BoardView = preload("res://scripts/ui/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Backdrop = preload("res://scripts/ui/backdrop.gd")
 const Platform = preload("res://scripts/platform.gd")
+const AudioManager = preload("res://scripts/audio/audio_manager.gd")
 
 const LEVEL_FILE := "res://data/levels.json"
 const POOL_FILE := "res://data/levels-pool.json"
@@ -35,8 +36,8 @@ var _board = null
 var _view = null
 var _hud = null
 var _backdrop = null
-var _audio: AudioStreamPlayer = null
-var _music_audio: AudioStreamPlayer = null
+var _audio = null                # AudioManager：BGM / 音效 / 双总线 / 音量
+var _audio_ducked: bool = false  # 弹窗期间音乐压低的状态缓存（每帧 diff 后推给 AudioManager）
 var _layout: Dictionary = {}
 var _insets: Dictionary = {"top": 0.0, "bottom": 0.0}
 var _conflicts: Array[int] = []
@@ -66,6 +67,10 @@ var _level_no: int:
 var _current_level: Dictionary:
 	get:
 		return _session.current
+	set(value):
+		# 归 session 所有；setter 只为回归脚本重置局面（写 {} 等于丢弃当前棋盘）。
+		# 没有 setter 时这种赋值会被 GDScript 静默丢弃，测试以为清空了其实没有。
+		_session.current = value
 var _rule_now: Dictionary = {}
 var _rule: Dictionary:
 	get:
@@ -82,13 +87,8 @@ func _ready() -> void:
 	_grid = Grid.build_grid(10, 10)
 	_compute_layout()
 
-	_audio = AudioStreamPlayer.new()
+	_audio = AudioManager.new()
 	add_child(_audio)
-	Platform.get_instance().attach_player(_audio)
-	_music_audio = AudioStreamPlayer.new()
-	_music_audio.volume_db = -6.0
-	add_child(_music_audio)
-	Platform.get_instance().attach_music_player(_music_audio)
 
 	_backdrop = Backdrop.new()
 	add_child(_backdrop)
@@ -114,6 +114,8 @@ func _ready() -> void:
 		"toggle_music": Callable(self, "toggle_music"),
 		"toggle_sound": Callable(self, "toggle_sound"),
 		"toggle_vibration": Callable(self, "toggle_vibration"),
+		"set_music_volume": Callable(self, "set_music_volume"),
+		"set_sfx_volume": Callable(self, "set_sfx_volume"),
 	})
 	_sync_settings()
 
@@ -135,13 +137,12 @@ func _parse_debug_args(args: PackedStringArray) -> Dictionary:
 
 
 func _exit_tree() -> void:
-	# 退出时断开音频播放器，避免音频服务端持有 playback 到进程结束
-	if _music_audio != null:
-		_music_audio.stop()
-		_music_audio.stream = null
-	var p = Platform.get_instance()
-	p.attach_player(null)
-	p.attach_music_player(null)
+	# 退出时切断播放器引用，避免音频服务端持有 playback 到进程结束。
+	# 注意：headless 冒烟里若退出时 BGM 仍在播放，Godot 会打印 Ogg playback 的
+	# ObjectDB 泄漏警告——这是混音线程要过若干帧才释放 playback 的引擎行为，
+	# 游戏代码无法同步清掉（见 docs/design.md §3.4 已知问题）。
+	if _audio != null:
+		_audio.shutdown()
 	_session.stop()
 
 
@@ -304,21 +305,27 @@ func do_hint() -> void:
 		_view.set_hint_target(int(hint["cell"]))
 		_hud.show_toast("提示：%d 在这里（调试模式不消耗）" % SequenceRule.display(int(hint["number"]), _rule))
 		Platform.get_instance().vibrate("light")
-		Platform.get_instance().play_sound("hint")
+		_audio.play_sfx("hint")
 		return
 	_hints_used += 1
 	_hud.set_hint_count(Rules.HINT_BUDGET - _hints_used)
 	_view.set_hint_target(int(hint["cell"]))
 	_hud.show_toast("提示：%d 在这里" % SequenceRule.display(int(hint["number"]), _rule))
 	Platform.get_instance().vibrate("light")
-	Platform.get_instance().play_sound("hint")
+	_audio.play_sfx("hint")
 
 
+## 设置只有一条通路：Platform 保存 → AudioManager 执行 → HUD 显示。
+## HUD 是「记录用户选择」的视图，不自己持有权威状态，因此每次都整体回灌。
 func _sync_settings() -> void:
 	if _hud == null:
 		return
 	var p = Platform.get_instance()
-	_hud.set_settings(p.is_music_on(), p.is_sound_on(), p.is_vibration_on())
+	var music_vol: float = p.is_music_volume()
+	var sfx_vol: float = p.is_sfx_volume()
+	if _audio != null:
+		_audio.apply_settings(p.is_music_on(), p.is_sound_on(), music_vol, sfx_vol)
+	_hud.set_settings(p.is_music_on(), p.is_sound_on(), p.is_vibration_on(), music_vol, sfx_vol)
 
 
 func toggle_music() -> void:
@@ -337,6 +344,25 @@ func toggle_vibration() -> void:
 	var p = Platform.get_instance()
 	p.set_vibration_on(not p.is_vibration_on())
 	_sync_settings()
+
+
+## 拖动滑块：立即写盘并只更新对应总线，避免整包 apply_settings 干扰另一路音量。
+func set_music_volume(value: float) -> void:
+	var p = Platform.get_instance()
+	p.set_music_volume(value)
+	if _audio != null:
+		_audio.set_music_volume(p.is_music_volume())
+	_hud.set_settings(p.is_music_on(), p.is_sound_on(), p.is_vibration_on(),
+		p.is_music_volume(), p.is_sfx_volume())
+
+
+func set_sfx_volume(value: float) -> void:
+	var p = Platform.get_instance()
+	p.set_sfx_volume(value)
+	if _audio != null:
+		_audio.set_sfx_volume(p.is_sfx_volume())
+	_hud.set_settings(p.is_music_on(), p.is_sound_on(), p.is_vibration_on(),
+		p.is_music_volume(), p.is_sfx_volume())
 
 
 # ---------- 输入 ----------
@@ -371,13 +397,20 @@ func _pointer(pos: Vector2, pressed: bool) -> void:
 			return
 		_on_touch_start(pos)
 	else:
+		# 松手要先交给 HUD：滑块拖动结束时不落到棋盘松手逻辑
+		var was_dragging: bool = _hud.handle_pointer_release()
 		if _press_consumed:
 			_press_consumed = false
+			return
+		if was_dragging:
 			return
 		_on_touch_end()
 
 
 func _pointer_move(pos: Vector2) -> void:
+	# 滑块拖动优先：设置面板打开时 blocks_board() 恒为真，必须在它之前处理
+	if _hud.handle_pointer_move(pos):
+		return
 	if _press_consumed or _hud.blocks_board():
 		return
 	_on_touch_move(pos)
@@ -418,7 +451,7 @@ func _on_touch_move(pos: Vector2) -> void:
 			_view.flash_edge(int(ev["from"]), int(ev["cell"]))
 			if bool(ev["changed"]):
 				Platform.get_instance().vibrate("light")
-				Platform.get_instance().play_sound("link")
+				_audio.play_sfx("link")
 			_view.set_highlight(cell)
 			_after_change()
 		"place":
@@ -427,11 +460,11 @@ func _on_touch_move(pos: Vector2) -> void:
 				_hud.show_toast("拿到钥匙 %d/%d" % [int(_board.collected_keys()), int(_board.keys.size())])
 				Platform.get_instance().vibrate("medium")
 				_view.pulse_cell(cell, "key")
-				Platform.get_instance().play_sound("key")
+				_audio.play_sfx("key")
 			else:
 				Platform.get_instance().vibrate("light")
 				_view.pulse_cell(cell, "place")
-				Platform.get_instance().play_sound("place")
+				_audio.play_sfx("place")
 			_view.set_highlight(cell)
 			_after_change()
 		"reject":
@@ -487,14 +520,14 @@ func _register_error(cell: int) -> void:
 	if _debug:
 		# 调试模式：只保留报错表现，不扣生命、不会失败
 		_view.pulse_cell(cell, "error")
-		Platform.get_instance().play_sound("error")
+		_audio.play_sfx("error")
 		_redraw()
 		return
 	_lives = maxi(0, _lives - 1)
 	_hud.set_lives(_lives, Rules.MAX_ERRORS)
 	_hud.pulse_lives(_lives)
 	_view.pulse_cell(cell, "error")
-	Platform.get_instance().play_sound("error")
+	_audio.play_sfx("error")
 	if _stroke.active:
 		_stroke.abort(_board)
 		_view.set_highlight(-1)
@@ -536,7 +569,7 @@ func _after_change() -> void:
 		_hud.set_stars(earn)
 		_view.celebrate()
 		_hud.pulse_stars()
-		Platform.get_instance().play_sound("win")
+		_audio.play_sfx("win")
 		_hud.show_finish(
 			_seconds, int(_board.linked_count()), int(_grid["n"]),
 			Callable(self, "next_level"), Callable(self, "_do_restart"),
@@ -581,6 +614,9 @@ func _sync_meta() -> void:
 func _process(delta: float) -> void:
 	# 每帧把后台生成好的棋盘搬进池；池不满时续开线程补充
 	_session.poll()
+	# 结算降音量要覆盖所有弹窗关闭路径（点按钮 / 取消 / 回标题），
+	# 这些关闭都在 HUD 内部完成，控制器收不到回调，所以用每帧 diff。
+	_sync_audio_duck()
 	if _at_title or _won or _failed or _board == null or not _timer_started:
 		return
 	_seconds += delta
@@ -588,3 +624,15 @@ func _process(delta: float) -> void:
 	if _hud_tick >= 0.1:
 		_hud_tick = 0.0
 		_hud.set_timer(_seconds)
+
+
+## 弹窗（通关 / 失败 / 重开确认）出现时压低音乐，关闭后恢复。
+## 只在状态翻转时下发，避免每帧重起 tween；设置面板与标题页不算结算，不触发。
+func _sync_audio_duck() -> void:
+	if _audio == null or _hud == null:
+		return
+	var ducked: bool = _hud.has_modal()
+	if ducked == _audio_ducked:
+		return
+	_audio_ducked = ducked
+	_audio.set_music_ducked(ducked)
