@@ -861,15 +861,24 @@ func _verify_main_scene() -> void:
 	for fb in fspec["buttons"]:
 		f_inside = f_inside and fpanel.encloses(inst._hud._btns[String(fb["key"])]["rect"])
 	_check(f_inside, "通关按钮都落在面板内")
-	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关 (3)",
-		"倒计时初值为 3，实际 %s" % inst._hud._btns["f_next"]["text"])
-	inst._hud._process(1.2)
-	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关 (2)",
-		"倒计时递减到 2，实际 %s" % inst._hud._btns["f_next"]["text"])
+	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关",
+		"下一关按钮不带倒计时，实际 %s" % inst._hud._btns["f_next"]["text"])
+	# 取消自动跳关：停留多久都必须等玩家自己点按钮
+	inst._hud._process(10.0)
+	_check(inst._hud._modal == "finish" and dialog_log.is_empty(),
+		"结算弹窗停留 10 秒也不自动跳关")
+	# P2 结算降音量的接线：控制器每帧 diff 弹窗状态后推给 AudioManager
+	# HUD 与 controller 的 _process 顺序不保证，等两帧让 diff 必定跑过一轮
+	await process_frame
+	await process_frame
+	_check(inst._audio.music_ducked, "结算弹窗出现后音乐进入 duck 状态")
 	var replay_pos: Vector2 = inst._hud._btns["f_replay"]["rect"].position \
 		+ inst._hud._btns["f_replay"]["rect"].size / 2.0
 	_check(inst._hud.handle_pointer(replay_pos, true), "通关弹窗按钮吞掉点击")
 	_check(inst._hud._modal.is_empty(), "点击后弹窗关闭")
+	await process_frame
+	await process_frame
+	_check(not inst._audio.music_ducked, "弹窗关闭后音乐恢复原音量")
 	_check(dialog_log == ["replay"], "重玩回调触发一次，实际 %s" % str(dialog_log))
 	# 弹窗互斥：后开的顶掉先开的，按钮不残留
 	dialog_log.clear()
@@ -884,8 +893,8 @@ func _verify_main_scene() -> void:
 	_check(String(inst._hud._btns["f_next"]["text"]) == "再来一关",
 		"has_next=false 时按钮为再来一关，实际 %s" % inst._hud._btns["f_next"]["text"])
 	inst._hud._process(3.5)
-	_check(inst._hud._modal == "finish" and int(inst._hud._modal_left) == 3,
-		"has_next=false 不倒计时跳关")
+	_check(inst._hud._modal == "finish" and dialog_log.is_empty(),
+		"has_next=false 停留也不自动跳关")
 	# 取消不回调、确定回调一次
 	dialog_log.clear()
 	inst._hud.show_confirm("再来一次", func() -> void: dialog_log.append("ok"))

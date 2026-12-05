@@ -22,6 +22,7 @@ func _init() -> void:
 	_check_stream()
 	_check_buses()
 	_check_volume_curve()
+	_check_duck()
 	print("--- %d 断言通过 / %d 失败 ---" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)
 
@@ -80,3 +81,19 @@ func _check_volume_curve() -> void:
 	_ok(is_equal_approx(AudioManager.volume_to_db(2.0), AudioManager.volume_to_db(1.0)),
 		"音量 >1 夹取到 1")
 	_ok(AudioManager.volume_to_db(-1.0) == AudioManager.MUTE_DB, "音量 <0 夹取为静音")
+
+
+## 结算降音量：作用在播放器 volume_db 上，不能改总线（否则滑块读数会被污染）
+func _check_duck() -> void:
+	_ok(AudioManager.DUCK_DB < 0.0 and AudioManager.DUCK_DB >= -12.0,
+		"duck 幅度 %.1f dB 应落在 0~-12（压太狠等于关掉音乐）" % AudioManager.DUCK_DB)
+	_ok(AudioManager.DUCK_IN_SEC < AudioManager.DUCK_OUT_SEC,
+		"压低应快于恢复（%.2fs < %.2fs）" % [AudioManager.DUCK_IN_SEC, AudioManager.DUCK_OUT_SEC])
+	# 不入树的实例不会创建播放器，只验证目标 dB 的推导
+	var am = AudioManager.new()
+	_ok(is_zero_approx(am._rest_db()), "正常播放目标为 0 dB")
+	am.music_ducked = true
+	_ok(is_equal_approx(am._rest_db(), AudioManager.DUCK_DB),
+		"duck 时播放目标为 %.1f dB" % AudioManager.DUCK_DB)
+	am.music_ducked = false
+	am.free()

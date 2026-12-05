@@ -47,8 +47,6 @@ var toast_left: float = 0.0
 var _modal: String = ""
 var _modal_data: Dictionary = {}
 var _modal_cb: Dictionary = {}
-var _modal_left: int = 3
-var _modal_tick: float = 0.0
 
 ## 标题页：一个「第 xxx 关」开始按钮 + 设置入口。显示的是顺序关卡号，由控制器给定。
 var title_visible: bool = false
@@ -78,6 +76,12 @@ func setup(l: Dictionary, callbacks: Dictionary) -> void:
 
 func blocks_board() -> bool:
 	return not _modal.is_empty() or title_visible or settings_visible
+
+
+## 是否有模态弹窗（通关 / 失败 / 重开确认）。控制器据此把背景音乐临时压低，
+## 与 blocks_board() 区分开：标题页和设置面板不算「结算」。
+func has_modal() -> bool:
+	return not _modal.is_empty()
 
 
 func _call(key: String, arg: Variant = null) -> void:
@@ -268,12 +272,10 @@ func show_finish(
 	_modal = "finish"
 	_modal_data = {
 		"seconds": seconds, "linked": linked, "total": total,
-		"has_next": has_next, "left": 3,
+		"has_next": has_next,
 	}
 	_modal_cb = {"next": on_next, "replay": on_replay}
 	settings_visible = false
-	_modal_left = 3
-	_modal_tick = 0.0
 	_rebuild_buttons()
 	queue_redraw()
 
@@ -328,7 +330,6 @@ func _modal_spec() -> Dictionary:
 	var data: Dictionary = _modal_data.duplicate()
 	data["stars"] = stars
 	data["star_pulse"] = _star_pulse
-	data["left"] = _modal_left
 	return Overlay.spec(_modal, float(_layout["w"]), float(_layout["h"]), data)
 
 
@@ -355,16 +356,6 @@ func _process(delta: float) -> void:
 	if _star_pulse > 0.0:
 		_star_pulse = maxf(0.0, _star_pulse - delta)
 		dirty = true
-	if _modal == "finish" and bool(_modal_data.get("has_next", false)):
-		_modal_tick += delta
-		if _modal_tick >= 1.0:
-			_modal_tick -= 1.0
-			_modal_left -= 1
-			dirty = true
-			_rebuild_buttons()
-			if _modal_left <= 0:
-				_modal_call("next")
-				return
 	if dirty:
 		queue_redraw()
 

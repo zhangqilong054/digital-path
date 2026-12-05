@@ -37,6 +37,7 @@ var _view = null
 var _hud = null
 var _backdrop = null
 var _audio = null                # AudioManager：BGM / 音效 / 双总线 / 音量
+var _audio_ducked: bool = false  # 弹窗期间音乐压低的状态缓存（每帧 diff 后推给 AudioManager）
 var _layout: Dictionary = {}
 var _insets: Dictionary = {"top": 0.0, "bottom": 0.0}
 var _conflicts: Array[int] = []
@@ -609,6 +610,9 @@ func _sync_meta() -> void:
 func _process(delta: float) -> void:
 	# 每帧把后台生成好的棋盘搬进池；池不满时续开线程补充
 	_session.poll()
+	# 结算降音量要覆盖所有弹窗关闭路径（点按钮 / 取消 / 回标题），
+	# 这些关闭都在 HUD 内部完成，控制器收不到回调，所以用每帧 diff。
+	_sync_audio_duck()
 	if _at_title or _won or _failed or _board == null or not _timer_started:
 		return
 	_seconds += delta
@@ -616,3 +620,15 @@ func _process(delta: float) -> void:
 	if _hud_tick >= 0.1:
 		_hud_tick = 0.0
 		_hud.set_timer(_seconds)
+
+
+## 弹窗（通关 / 失败 / 重开确认）出现时压低音乐，关闭后恢复。
+## 只在状态翻转时下发，避免每帧重起 tween；设置面板与标题页不算结算，不触发。
+func _sync_audio_duck() -> void:
+	if _audio == null or _hud == null:
+		return
+	var ducked: bool = _hud.has_modal()
+	if ducked == _audio_ducked:
+		return
+	_audio_ducked = ducked
+	_audio.set_music_ducked(ducked)

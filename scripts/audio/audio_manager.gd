@@ -28,6 +28,12 @@ const MUTE_DB := -80.0
 const FADE_IN_SEC := 0.8
 const FADE_OUT_SEC := 0.5
 
+## 结算降音量（ducking）：弹窗出现时把播放器压低，突出胜利/失败音效；
+## 弹窗关闭后恢复。作用在播放器 volume_db，不碰总线，所以不影响滑块读数。
+const DUCK_DB := -8.0
+const DUCK_IN_SEC := 0.25
+const DUCK_OUT_SEC := 0.4
+
 const MAX_GAIN := 0.08
 const MAX_DURATION := 0.18
 const RATE := 22050
@@ -50,6 +56,7 @@ var music_enabled: bool = true
 var sfx_enabled: bool = true
 var music_volume: float = DEFAULT_MUSIC_VOLUME
 var sfx_volume: float = DEFAULT_SFX_VOLUME
+var music_ducked: bool = false
 
 var _music: AudioStreamPlayer = null
 var _sfx: AudioStreamPlayer = null
@@ -138,6 +145,22 @@ func set_sfx_volume(value: float) -> void:
 	_set_bus_db(BUS_SFX, sfx_db(sfx_volume))
 
 
+## 结算 / 失败 / 重开确认弹窗期间临时降低音乐音量。
+## 幂等：同一状态重复调用不会重新起 tween；未播放时只记状态，等下次 play_music 生效。
+func set_music_ducked(active: bool) -> void:
+	if music_ducked == active:
+		return
+	music_ducked = active
+	if _music == null or not _music.playing:
+		return
+	_fade_to(_rest_db(), DUCK_IN_SEC if active else DUCK_OUT_SEC)
+
+
+## 正常播放时播放器应有的 dB（0 dB 或 duck 后的 -8 dB）；淡入淡出都朝这个目标走。
+func _rest_db() -> float:
+	return DUCK_DB if music_ducked else 0.0
+
+
 # ---------- 播放 ----------
 
 ## 幂等：已在播放时不做任何事，因此切关 / 重开 / 回标题页都不会重启音乐。
@@ -151,10 +174,11 @@ func play_music(fade: bool = true) -> void:
 		_music.stream = _bgm
 	if _music.playing:
 		return
-	_music.volume_db = SILENT_DB if fade else 0.0
+	# 淡入起点取静音；duck 中重启也朝 _rest_db() 收，而不是固定 0 dB
+	_music.volume_db = SILENT_DB if fade else _rest_db()
 	_music.play()
 	if fade:
-		_fade_to(0.0, FADE_IN_SEC)
+		_fade_to(_rest_db(), FADE_IN_SEC)
 
 
 func stop_music(fade: bool = true) -> void:
@@ -190,6 +214,7 @@ func play_sfx(kind: String) -> void:
 ## 退出场景时切断播放器引用，避免音频服务端持有 playback 到进程结束
 func shutdown() -> void:
 	_kill_fade()
+	music_ducked = false
 	if _music != null:
 		_music.stop()
 		_music.stream = null
