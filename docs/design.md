@@ -25,7 +25,7 @@
 | number-path（Cocos） | digital-path（Godot） | 说明 |
 |---|---|---|
 | `assets/scripts/core/board.ts` | `scripts/core/board.gd` | 落子状态机、边、连线段、提示、冲突检测（其余职责已拆分，见下） |
-| — | `scripts/core/grid.gd` | 网格几何与八方向邻接，供求解 / 生成 / 校验 / 渲染共用 |
+| — | `scripts/core/grid.gd` | 网格几何与八方向邻接，供求解 / 生成 / 校验 / 渲染共用；邻接表为 `Dictionary[int → PackedInt32Array]`，越界查询返回空表 |
 | — | `scripts/core/items.gd` | 钥匙 / 锁派生（原 board 内静态方法） |
 | — | `scripts/core/scoring.gd` | 星级与三档目标秒数 |
 | — | `scripts/core/save.gd` | 进度存档格式校验（原 board 内四个静态方法） |
@@ -186,7 +186,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3422 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3466 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd

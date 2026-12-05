@@ -24,7 +24,3 @@ tools/_*.gd.uid
 # Python 缓存
 __pycache__/
 *.pyc
-
-# Python 缓存
-__pycache__/
-*.pyc

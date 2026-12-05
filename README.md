@@ -79,7 +79,7 @@ python experiments/logic_solver/verify_parity.py
 
 ```
 [verify] digital-path 核心逻辑回归开始
-[verify] 共 3422 项断言，失败 0 项
+[verify] 共 3466 项断言，失败 0 项
 
 [dist-verify] 分布回归开始，样本 60 关
 [dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
@@ -91,7 +91,7 @@ python experiments/logic_solver/verify_parity.py
 [parity] 6 关 + 2 条边界样本，失败 0 项（容差 1e-06）
 ```
 
-回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、弹窗互斥与按钮回调（含倒计时自动跳关）、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
+回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、弹窗互斥与按钮回调（含倒计时自动跳关）、具名类型契约（邻接表边界、统计字段键集、特征与分档派生）、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
@@ -158,15 +158,15 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/core/stroke_input.gd` | 笔画状态机（press→move→release 事件化，不碰 UI） |
 | `scripts/cli_args.gd` | 调试参数解析（--level / --board / --debug） |
 | `scripts/core/board.gd` | 棋盘状态机：落子/擦除/连线/撤销/冲突/线段 |
-| `scripts/core/grid.gd` | 网格几何与八方向邻接（求解/生成/校验/渲染共用） |
+| `scripts/core/grid.gd` | 网格几何；邻接表为 `Dictionary[int, PackedInt32Array]`，越界查询返回空表 |
 | `scripts/core/items.gd` | 钥匙 / 锁派生 |
 | `scripts/core/scoring.gd` | 星级与目标秒数 |
 | `scripts/core/save.gd` | 进度存档格式校验（当前不参与游戏流程） |
 | `scripts/core/rules.gd` | 玩法常量单一来源（生命/提示/池容量/档位秒数） |
 | `scripts/core/generator.gd` | GDScript 关卡生成器（mjs 算法移植） |
-| `scripts/core/solver.gd` | DFS 唯一解 / 搜索统计内核（生成器与评价器共用） |
+| `scripts/core/solver.gd` | DFS 唯一解 / `SolveStats` 统计内核（生成器与评价器共用） |
 | `scripts/core/logic_solver.gd` | 类人逻辑求解器（Python 版移植） |
-| `scripts/core/difficulty.gd` | 项目唯一难度评价入口：对称平均 gf + 逻辑特征 + 分档 |
+| `scripts/core/difficulty.gd` | 项目唯一难度评价入口：`Features` 特征 + `Verdict` 分档，对外仍输出字典 |
 | `scripts/core/level_pool.gd` | 5 张棋盘池 + 后台线程生成 |
 | `scripts/core/levels.gd` | 关卡包校验：结构、严格整数类型、difficulty 1-3、解路径连续性、钥匙锁序 |
 | `scripts/core/sequence_rule.gd` | 特殊关编号映射层（等差 / 倍数，纯显示层） |
