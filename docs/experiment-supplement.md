@@ -95,6 +95,12 @@
 
 **gf 口径的重要更正（实施中发现）**：README 的难度阈值 6/12 来自 `tools/gen-levels.mjs`，其 `nodes` 只统计非线索格尝试；GDScript `count_solutions` 的 `nodes` 统计每一次递归调用，两者不可直接相除比较。M1 额外导出 `trial_nodes_final`（与 Node 版计数规则一致），实验中的 `gf = trial_nodes_final / 空格数`。但 GDScript 求解器没有 Node 版的连通性剪枝（`connectedAfter`），因此该 gf 仍是**探索性指标**，不能与 README 阈值直接对号入座；基准快照没有该字段，回退用 `solver_nodes_final`，报告中已明确标注。
 
+> **2026-12-05 后续更新（P2-1 已解决）**：上述"不可直接比较"的限制仅对 baseline_001/002 有效。
+> `generator.gd:_solve()` 已补齐 `connectedAfter` 连通性剪枝，baseline_003 重生成后 gf(trial) 中位 5.75、
+> <6 占 51%、<12 占 80%，与 Node 版同口径。`main.py` 的 `metric_notes.gf` 现按 `experiment_id` 动态标注：
+> baseline_001/002 保留原文，baseline_003 输出"可直接与 6/12 比较"。三份 `summary.json` 分别在
+> `out-v2/`、`out-baseline_002/`、`out-baseline_003/`。详见 `experiments/reports/p1-p2-report.md`。
+
 ### 2.3 格式示例
 
 以下为 3×3 的**格式示意**（不是 10×10 合法样本，也不保证唯一解），用于确认数组方向：
