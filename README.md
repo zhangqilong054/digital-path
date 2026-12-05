@@ -84,7 +84,7 @@ python experiments/logic_solver/verify_parity.py
 
 ```
 [verify] digital-path 核心逻辑回归开始
-[verify] 共 3499 项断言，失败 0 项
+[verify] 共 3501 项断言，失败 0 项
 
 === verify_audio ===
 --- 24 断言通过 / 0 失败 ---

@@ -24,7 +24,7 @@ Godot 4.7.2 数字连线解谜（1~100 顺序连线，10×10）。全 GDScript�
 ## 回归基线（改完必跑）
 ```
 GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
-"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3499 断言 / 0
+"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3501 断言 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd           # 24 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd      # 149 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 20  # 11 / 0

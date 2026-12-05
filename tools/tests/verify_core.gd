@@ -14,6 +14,7 @@ const Platform = preload("res://scripts/platform.gd")
 const AudioManager = preload("res://scripts/audio/audio_manager.gd")
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
+const LevelSession = preload("res://scripts/core/level_session.gd")
 const Generator = preload("res://scripts/core/generator.gd")
 const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
 const Solver = preload("res://scripts/core/solver.gd")
@@ -782,10 +783,29 @@ func _verify_main_scene() -> void:
 	_check(inst._pool.count() >= 4, "关卡池启动即有棋盘，实际 %d" % inst._pool.count())
 	var no_before_next: int = inst._level_no
 	var pool_before: int = inst._pool.count()
-	inst._current_level = {}
+	var pool_head: String = String(inst._pool._ready[0].get("id", ""))
+	# 清空「当前关」必须走 discard_current：_current_level 曾经只有 getter，
+	# 直接写 {} 会被静默丢弃，于是 start_random_level() 复用了上一关、根本没取牌，
+	# 等到 next_level() 抽回同一张静态关时断言就偶发失败（已复现 4/80）。
+	inst._session.discard_current()
 	inst.start_random_level()
 	_check(inst._level_no == no_before_next, "标题页开始不改变关卡号")
 	_check(inst._pool.count() == pool_before, "取走一张后池子立即补满")
+	_check(String(inst._current_level.get("id", "")) == pool_head,
+		"开局确实从池头取牌（期望 %s，实际 %s）" % [pool_head, inst._current_level.get("id", "")])
+	# 池空兜底：从静态包随机补，但不许抽回刚玩过的那张（否则「下一关」原地重复）
+	var fb_sess = LevelSession.new()
+	fb_sess.levels = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+	fb_sess.current = {"id": "a"}
+	fb_sess.pool = null
+	var fb_prev: String = "a"
+	var fb_repeat: int = 0
+	for _i in range(60):
+		var fb_lv: Dictionary = fb_sess.next_level()
+		if String(fb_lv.get("id", "")) == fb_prev:
+			fb_repeat += 1
+		fb_prev = String(fb_lv.get("id", ""))
+	_check(fb_repeat == 0, "池空兜底连抽 60 次不与上一关重复，实际重复 %d 次" % fb_repeat)
 	_check(inst._current_level.has("clues") and inst._current_level.has("solution"),
 		"从池中取到完整关卡数据")
 	_check(int(inst._current_level["clues"].size()) == int(inst._grid["n"]),

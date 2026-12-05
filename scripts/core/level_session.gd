@@ -122,8 +122,23 @@ func _take_next(advance: bool) -> Dictionary:
 	if pool != null:
 		lv = pool.take()
 	if lv.is_empty() and not levels.is_empty():
-		lv = levels[_rng.randi_range(0, levels.size() - 1)]
+		lv = _fallback_level(advance)
 	current = lv
+	return lv
+
+
+## 池空的兜底：从静态包随机取一张。advance 时避开刚玩过的那张——
+## 池被取空（连玩 40+ 关且后台生成跟不上）再随机撞上同一张，会让「下一关」
+## 原地重复；回归探针在 80 轮里复现过（1/levels.size() 量级，不是小概率到可忽略）。
+func _fallback_level(advance: bool) -> Dictionary:
+	var lv: Dictionary = levels[_rng.randi_range(0, levels.size() - 1)]
+	if not advance or current.is_empty() or levels.size() < 2:
+		return lv
+	var prev_id: String = String(current.get("id", ""))
+	for _i in range(8):
+		if String(lv.get("id", "")) != prev_id:
+			break
+		lv = levels[_rng.randi_range(0, levels.size() - 1)]
 	return lv
 
 

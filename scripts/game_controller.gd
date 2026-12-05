@@ -67,6 +67,10 @@ var _level_no: int:
 var _current_level: Dictionary:
 	get:
 		return _session.current
+	set(value):
+		# 归 session 所有；setter 只为回归脚本重置局面（写 {} 等于丢弃当前棋盘）。
+		# 没有 setter 时这种赋值会被 GDScript 静默丢弃，测试以为清空了其实没有。
+		_session.current = value
 var _rule_now: Dictionary = {}
 var _rule: Dictionary:
 	get:

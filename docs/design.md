@@ -138,6 +138,7 @@ Cocos 以画布中心为原点、y 向上；Godot `Control` 以左上角为原�
 - `data/levels-pool.json`：离线预生成 165 关（10×10、60 线索），作为开局与短期兜底；
   与 `data/levels.json` 的 24 关合并成 backlog。
 - 兜底链：池 → 预生成池 → 静态 24 关随机，任何一层空了都不会卡住玩家。
+  「下一关」走静态兜底时会避开刚玩过的那张，避免池被抽空后原地重复（同 id）。
 
 离线工具 `tools/gen-levels.mjs`（零依赖 Node）与 `tools/gen-levels-cpsat.py`（OR-Tools CP-SAT，需 `ortools`）
 用于扩池或难关生成；`node tools/gen-levels.mjs --validate data/levels.json` 可校验任意关卡包，
