@@ -20,7 +20,7 @@ const MAX_CANDIDATES := 4
 
 # ---------- 随机哈密顿路径 ----------
 
-static func random_path(nb: Array, n: int, rng: RandomNumberGenerator, budget: int = PATH_BUDGET) -> Array:
+static func random_path(nb: Dictionary, n: int, rng: RandomNumberGenerator, budget: int = PATH_BUDGET) -> Array:
 	var vis: Array = []
 	vis.resize(n)
 	vis.fill(false)
@@ -36,7 +36,7 @@ static func random_path(nb: Array, n: int, rng: RandomNumberGenerator, budget: i
 	return []
 
 
-static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rng: RandomNumberGenerator, left: Array, n: int) -> bool:
+static func _path_dfs(dep: int, cur: int, nb: Dictionary, vis: Array, path: Array, rng: RandomNumberGenerator, left: Array, n: int) -> bool:
 	if dep == n:
 		return true
 	var cands: Array = []
@@ -69,7 +69,7 @@ static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rn
 
 ## 返回 { count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes }
 ## 预算耗尽时 count 不可信，调用方应按「未证明」保守处理。
-static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
+static func count_solutions(nb: Dictionary, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
 	return Solver.count_solutions(nb, n, clue_at, limit, budget, stats, w)
 
 
@@ -114,7 +114,7 @@ static func _clue_count(clues: Array) -> int:
 # ---------- 挖空 / 补线索 ----------
 
 ## 从「全线索」开始挖空，挖掉后仍唯一才保留；挖到 floor 条即停。
-static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int, stats: Dictionary = {}, w: int = 0) -> Array:
+static func carve(nb: Dictionary, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int, stats: Dictionary = {}, w: int = 0) -> Array:
 	var clues: Array = []
 	clues.resize(n)
 	clues.fill(0)
@@ -202,7 +202,7 @@ static func densify(w: int, n: int, clues: Array, path: Array, target: int, rng:
 static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator, stats: Dictionary = {}, target_difficulty: int = 0) -> Dictionary:
 	var t0: int = Time.get_ticks_usec()
 	var grid: Dictionary = Grid.build_grid(w, h)
-	var nb: Array = grid["nb"]
+	var nb: Dictionary = grid["nb"]
 	var n: int = int(grid["n"])
 	var floor_clues: int = maxi(2, clues_target - 4)
 	var reason: String = "unknown"

@@ -94,15 +94,15 @@ func _evaluate_case(case: Dictionary, solver: Dictionary) -> Dictionary:
 	for key in solver.keys():
 		merged[key] = solver[key]
 	cfg2["solver"] = merged
-	var feats: Dictionary = Difficulty.compute_features(clues, w, h, {}, cfg2)
-	if feats.is_empty():
+	var feats = Difficulty.compute_features(clues, w, h, {}, cfg2)
+	if feats == null:
 		return {}
-	var scored: Dictionary = Difficulty.score_features(feats, cfg2)
+	var scored = Difficulty.score_features(feats, cfg2)
 	return {
-		"difficulty": int(scored["tier"]),
-		"difficulty_score": float(scored["score"]),
+		"difficulty": scored.tier,
+		"difficulty_score": scored.score,
 		"difficulty_model": String(cfg2.get("version", "")),
-		"difficulty_features": feats,
+		"difficulty_features": feats.to_dict(),
 	}
 
 

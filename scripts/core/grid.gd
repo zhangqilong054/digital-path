@@ -7,11 +7,14 @@
 extends RefCounted
 
 
+## 邻接表：Dictionary[int, PackedInt32Array]，key 为格子下标，value 为八方向邻居。
+## 用字典而非 Array 的两点理由：①「格 → 邻居」本就是映射，越界查询返回空表而不是报错；
+## ② 内层用 PackedInt32Array，100 格共 100 个小对象，比 Array[Mixed] 省一半内存且迭代更快。
 static func build_grid(w: int, h: int) -> Dictionary:
-	var nb: Array = []
+	var nb: Dictionary = {}
 	for y in range(h):
 		for x in range(w):
-			var list: Array[int] = []
+			var list := PackedInt32Array()
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					if dx == 0 and dy == 0:
@@ -21,8 +24,21 @@ static func build_grid(w: int, h: int) -> Dictionary:
 					if nx < 0 or nx >= w or ny < 0 or ny >= h:
 						continue
 					list.append(ny * w + nx)
-			nb.append(list)
+			nb[y * w + x] = list
 	return {"w": w, "h": h, "n": w * h, "nb": nb}
+
+
+## 取邻居表；越界或非法下标返回空表（不抛错，调用方不必先判边界）。
+static func neighbors(grid: Dictionary, c: int) -> PackedInt32Array:
+	var nb: Dictionary = grid["nb"]
+	if not nb.has(c):
+		return PackedInt32Array()
+	return nb[c]
+
+
+## 是否八方向相邻；越界下标恒为 false。
+static func has_edge(grid: Dictionary, a: int, b: int) -> bool:
+	return b in neighbors(grid, a)
 
 
 static func x_of(grid: Dictionary, c: int) -> int:

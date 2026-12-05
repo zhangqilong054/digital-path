@@ -40,7 +40,7 @@ func _initialize() -> void:
 			_count = maxi(2, int(args[i + 1]))
 	print("[dist-verify] 分布回归开始，样本 %d 关" % _count)
 
-	var nb: Array = Grid.build_grid(10, 10)["nb"]
+	var nb: Dictionary = Grid.build_grid(10, 10)["nb"]
 	var clue_sets: Array = []
 	var gf_values: Array = []
 	var time_ms: Array = []
@@ -75,17 +75,17 @@ func _initialize() -> void:
 
 		# 剪枝开/关对照：count_solutions 强制启用剪枝，直接调 _solve 并传空 conn 绕过。
 		var pair_on: Array = _init_solver(100, clues)
-		var state_on: Array = [0, 0, false, 0, 0, 0, 0]
+		var state_on := Solver.SolveStats.new()
 		var conn: Dictionary = Solver.build_conn_state(100, clues, pair_on[0])
 		Solver.solve_dfs(2, 100, nb, pair_on[0], pair_on[1], 2, state_on, Generator.SOLVE_BUDGET, conn)
 		var pair_off: Array = _init_solver(100, clues)
-		var state_off: Array = [0, 0, false, 0, 0, 0, 0]
+		var state_off := Solver.SolveStats.new()
 		Solver.solve_dfs(2, 100, nb, pair_off[0], pair_off[1], 2, state_off, Generator.SOLVE_BUDGET, {})
-		prune_nodes_on.append(int(state_on[1]))
-		prune_nodes_off.append(int(state_off[1]))
-		if int(state_on[0]) != 1 or int(state_off[0]) != 1:
+		prune_nodes_on.append(state_on.nodes)
+		prune_nodes_off.append(state_off.nodes)
+		if state_on.count != 1 or state_off.count != 1:
 			prune_bad += 1
-		if int(state_on[1]) > int(state_off[1]):
+		if state_on.nodes > state_off.nodes:
 			prune_grew += 1
 
 		if solved % 10 == 0:

@@ -21,6 +21,38 @@ const CONFIG_PATH := "res://data/difficulty-model.json"
 const MODEL_VERSION := "difficulty-v1"
 const TRANSFORMS := ["identity", "rot180", "flip_h", "flip_v"]
 
+## 一关的原始特征。字段与 golden / Node / Python 的键一一对应；
+## 用具名类型而非字典，是为了让 `feats.get("log_gf", 0.0)` 这类字符串键访问在编译期就能查错。
+class Features:
+	var gf: float = 0.0
+	var log_gf: float = 0.0
+	var gf_by_transform: Dictionary = {}
+	var logic_status: String = ""
+	var logic_solved: int = 0
+	var logic_total: int = 0
+	var logic_steps: int = 0
+	var logic_max_chain: int = 0
+	var logic_rule_counts: Dictionary = {}
+	var stuck_ratio: float = 0.0
+	var censored: bool = false
+	var model: String = ""
+
+	func to_dict() -> Dictionary:
+		return {
+			"gf": gf, "log_gf": log_gf, "gf_by_transform": gf_by_transform,
+			"logic_status": logic_status, "logic_solved": logic_solved,
+			"logic_total": logic_total, "logic_steps": logic_steps,
+			"logic_max_chain": logic_max_chain, "logic_rule_counts": logic_rule_counts,
+			"stuck_ratio": stuck_ratio, "censored": censored, "model": model,
+		}
+
+
+## 分档结果：score 与 tier 恒成对出现，省掉调用方再按字符串键拆一次字典。
+class Verdict:
+	var score: float = 0.0
+	var tier: int = 1
+
+
 static var _config: Dictionary = {}
 static var _loaded: bool = false
 static var _error: String = ""
@@ -88,29 +120,29 @@ static func evaluate(level: Dictionary, grid: Dictionary = {}) -> Dictionary:
 		push_error("[difficulty] clues 长度 %d 与棋盘 %d 不符" % [clues.size(), n])
 		return {}
 
-	var feats: Dictionary = compute_features(clues, w, h, gd, cfg)
-	if feats.is_empty():
+	var feats: Features = compute_features(clues, w, h, gd, cfg)
+	if feats == null:
 		return {}
-	var scored: Dictionary = score_features(feats, cfg)
+	var v: Verdict = score_features(feats, cfg)
 	return {
-		"difficulty": int(scored["tier"]),
-		"difficulty_score": float(scored["score"]),
+		"difficulty": v.tier,
+		"difficulty_score": v.score,
 		"difficulty_model": String(cfg.get("version", MODEL_VERSION)),
-		"difficulty_features": feats,
+		"difficulty_features": feats.to_dict(),
 	}
 
 
-## 原始特征，不含归一化/分档；离线校准与一致性回归复用。
-static func compute_features(clues: Array, w: int, h: int, grid: Dictionary = {}, cfg: Dictionary = {}) -> Dictionary:
+## 原始特征，不含归一化/分档；离线校准与一致性回归复用。失败返回 null（无特征可算）。
+static func compute_features(clues: Array, w: int, h: int, grid: Dictionary = {}, cfg: Dictionary = {}) -> Features:
 	var model: Dictionary = cfg if not cfg.is_empty() else config()
 	if model.is_empty():
 		push_error("[difficulty] 配置不可用，无法计算特征")
-		return {}
+		return null
 	var gd: Dictionary = grid
 	if gd.is_empty():
 		gd = Grid.build_grid(w, h)
 	var n: int = int(gd["n"])
-	var nb: Array = gd["nb"]
+	var nb: Dictionary = gd["nb"]
 	var solver_cfg: Dictionary = model.get("solver", {})
 	var limit: int = int(solver_cfg.get("limit", 1))
 	var budget: int = int(solver_cfg.get("budget", 200000))
@@ -137,47 +169,49 @@ static func compute_features(clues: Array, w: int, h: int, grid: Dictionary = {}
 
 	var gf_med: float = _median(gf_values) if not gf_values.is_empty() else float(maxi(1, blanks))
 	var logic: Dictionary = LogicSolver.solve(clues, w, h, logic_passes)
-	var stuck_ratio: float = float(int(logic["stuck_remaining"])) / float(maxi(1, n))
-	return {
-		"gf": gf_med,
-		"log_gf": log(1.0 + gf_med),
-		"gf_by_transform": gf_by,
-		"logic_status": String(logic["status"]),
-		"logic_solved": int(logic["solved"]),
-		"logic_total": int(logic["total"]),
-		"logic_steps": int(logic["steps"]),
-		"logic_max_chain": int(logic["max_chain"]),
-		"logic_rule_counts": logic["rule_counts"].duplicate(),
-		"stuck_ratio": stuck_ratio,
-		"censored": censored,
-		"model": String(model.get("version", MODEL_VERSION)),
-	}
+	var feats := Features.new()
+	feats.gf = gf_med
+	feats.log_gf = log(1.0 + gf_med)
+	feats.gf_by_transform = gf_by
+	feats.logic_status = String(logic["status"])
+	feats.logic_solved = int(logic["solved"])
+	feats.logic_total = int(logic["total"])
+	feats.logic_steps = int(logic["steps"])
+	feats.logic_max_chain = int(logic["max_chain"])
+	feats.logic_rule_counts = logic["rule_counts"].duplicate()
+	feats.stuck_ratio = float(int(logic["stuck_remaining"])) / float(maxi(1, n))
+	feats.censored = censored
+	feats.model = String(model.get("version", MODEL_VERSION))
+	return feats
 
 
 ## 把原始特征映射成 score 与 tier。censored（预算耗尽，解数不可信）恒为 3 档。
-static func score_features(feats: Dictionary, cfg: Dictionary = {}) -> Dictionary:
+static func score_features(feats: Features, cfg: Dictionary = {}) -> Verdict:
 	var model: Dictionary = cfg if not cfg.is_empty() else config()
 	if model.is_empty():
 		push_error("[difficulty] 配置不可用，无法分档")
-		return {"score": 0.0, "tier": 1}
-	if bool(feats.get("censored", false)):
-		return {"score": 999.0, "tier": 3}
+		return Verdict.new()
+	var v := Verdict.new()
+	if feats.censored:
+		v.score = 999.0
+		v.tier = 3
+		return v
 	var norm: Dictionary = model.get("normalization", {})
 	var weights: Dictionary = model.get("weights", {})
 	var thresholds: Dictionary = model.get("thresholds", {})
-	var z_gf: float = _z(float(feats.get("log_gf", 0.0)), norm.get("log_gf", {}))
-	var z_stuck: float = _z(float(feats.get("stuck_ratio", 0.0)), norm.get("stuck_ratio", {}))
+	var z_gf: float = _z(feats.log_gf, norm.get("log_gf", {}))
+	var z_stuck: float = _z(feats.stuck_ratio, norm.get("stuck_ratio", {}))
 	var w_gf: float = float(weights.get("log_gf", 0.7))
 	var w_stuck: float = float(weights.get("stuck_ratio", 0.3))
-	var score: float = w_gf * z_gf + w_stuck * z_stuck
+	v.score = w_gf * z_gf + w_stuck * z_stuck
 	var t1: float = float(thresholds.get("tier1_max", 0.0))
 	var t3: float = float(thresholds.get("tier3_min", 0.0))
-	var tier: int = 1
-	if score >= t3:
-		tier = 3
-	elif score >= t1:
-		tier = 2
-	return {"score": score, "tier": tier}
+	v.tier = 1
+	if v.score >= t3:
+		v.tier = 3
+	elif v.score >= t1:
+		v.tier = 2
+	return v
 
 
 ## 单格索引的四种对称变换（identity / rot180 / flip_h / flip_v）。

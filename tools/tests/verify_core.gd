@@ -15,6 +15,8 @@ const NPTheme = preload("res://scripts/ui/theme.gd")
 const LevelPool = preload("res://scripts/core/level_pool.gd")
 const Generator = preload("res://scripts/core/generator.gd")
 const SequenceRule = preload("res://scripts/core/sequence_rule.gd")
+const Solver = preload("res://scripts/core/solver.gd")
+const Difficulty = preload("res://scripts/core/difficulty.gd")
 
 var _failures: int = 0
 var _checks: int = 0
@@ -32,6 +34,7 @@ func _initialize() -> void:
 	_verify_layout()
 	_verify_sequence_rule()
 	_verify_levels()
+	_verify_named_types()
 	_verify_levels_validation()
 	_verify_pool_levels()
 	_verify_pool_stress()
@@ -112,6 +115,83 @@ func _make_snake_solution() -> Array:
 
 
 ## 坏数据必须被解析器拒绝：严格整数、解路径连续性、钥匙锁序、release 安全失败
+## P3 具名类型：网格邻接表（Dictionary[int→PackedInt32Array]）、求解统计、难度特征/分档。
+## 重点锁住「结构改变但口径不变」：键集、边界行为、派生关系必须与旧版一致。
+func _verify_named_types() -> void:
+	var g: Dictionary = Grid.build_grid(10, 10)
+	var nb: Dictionary = g["nb"]
+	_check(nb.size() == 100, "邻接表按格子建键，实际 %d" % nb.size())
+	_check(typeof(nb[0]) == TYPE_PACKED_INT32_ARRAY, "邻接表值为 PackedInt32Array")
+	_check(int(nb[0].size()) == 3, "角格 3 个邻居，实际 %d" % int(nb[0].size()))
+	_check(int(nb[11].size()) == 8, "中心格 8 个邻居，实际 %d" % int(nb[11].size()))
+	_check(Grid.neighbors(g, 0).size() == int(nb[0].size()), "Grid.neighbors 与直接索引一致")
+	_check(Grid.neighbors(g, 999).is_empty(), "越界邻居查询返回空表而非报错")
+	_check(Grid.neighbors(g, -1).is_empty(), "负下标邻居查询返回空表")
+	_check(Grid.has_edge(g, 0, 11) and not Grid.has_edge(g, 0, 12), "has_edge 与八方向一致")
+	_check(Grid.has_edge(g, 0, 11) == Grid.has_edge(g, 11, 0), "邻接关系对称")
+	_check(not Grid.has_edge(g, 5, 5), "无自环")
+	_check(not Grid.has_edge(g, 0, 999), "越界 has_edge 为 false")
+	var edges_ok: bool = true
+	for c in range(100):
+		for t in nb[c]:
+			edges_ok = edges_ok and Grid.cheb(g, c, int(t)) == 1
+	_check(edges_ok, "邻接表内每条边切比雪夫距离都为 1")
+
+	# 求解统计：to_dict 的键集与旧 7 元组完全一致，类型不变
+	var probe_src: Dictionary = Solver.count_solutions(nb, 100, _first_clues(), 2, 400000, {}, 10)
+	var want: Array = ["count", "nodes", "exhausted", "backtracks", "max_depth", "max_branching", "trial_nodes"]
+	_check(probe_src.size() == want.size(), "求解结果 %d 个字段，实际 %d" % [want.size(), probe_src.size()])
+	for k in want:
+		_check(probe_src.has(k), "求解结果含字段 %s" % k)
+	_check(typeof(probe_src["count"]) == TYPE_INT and typeof(probe_src["exhausted"]) == TYPE_BOOL
+		and typeof(probe_src["trial_nodes"]) == TYPE_INT, "求解结果字段类型正确")
+	var st := Solver.SolveStats.new()
+	var zero: Dictionary = st.to_dict()
+	var same_keys: bool = zero.size() == probe_src.size()
+	for k in zero.keys():
+		same_keys = same_keys and probe_src.has(k)
+	_check(same_keys, "SolveStats.to_dict 键集与求解结果一致")
+	st.count = 7
+	st.trial_nodes = 42
+	st.exhausted = true
+	var mutated: Dictionary = st.to_dict()
+	_check(int(mutated["count"]) == 7 and int(mutated["trial_nodes"]) == 42 and bool(mutated["exhausted"]),
+		"SolveStats 字段写入后 to_dict 同步")
+
+	# 难度特征 / 分档：具名类型转回字典后键集与 golden 的 expected 完全一致
+	var feats = Difficulty.compute_features(_first_clues(), 10, 10)
+	_check(feats != null, "compute_features 返回具名特征")
+	if feats == null:
+		return
+	var fd: Dictionary = feats.to_dict()
+	var want_f: Array = ["gf", "log_gf", "gf_by_transform", "logic_status", "logic_solved",
+		"logic_total", "logic_steps", "logic_max_chain", "logic_rule_counts",
+		"stuck_ratio", "censored", "model"]
+	_check(fd.size() == want_f.size(), "特征 %d 个字段，实际 %d" % [want_f.size(), fd.size()])
+	for k in want_f:
+		_check(fd.has(k), "特征含字段 %s" % k)
+	_check(absf(feats.log_gf - log(1.0 + feats.gf)) <= 1e-9, "log_gf 恒等于 log(1+gf)")
+	_check(feats.gf_by_transform.size() == Difficulty.TRANSFORMS.size(), "四变换各自一份 gf")
+	_check(feats.stuck_ratio >= 0.0 and feats.stuck_ratio <= 1.0, "stuck_ratio 在 0-1")
+	var verdict = Difficulty.score_features(feats)
+	_check(verdict.tier >= 1 and verdict.tier <= 3, "Verdict 档位在 1-3，实际 %d" % verdict.tier)
+	var ev: Dictionary = Difficulty.evaluate({"clues": _first_clues(), "width": 10, "height": 10})
+	_check(int(ev["difficulty"]) == verdict.tier, "Verdict 与 evaluate 字典结果档位一致")
+	_check(absf(float(ev["difficulty_score"]) - verdict.score) <= 1e-9, "Verdict 与 evaluate 分数一致")
+	_check(typeof(ev["difficulty_features"]) == TYPE_DICTIONARY, "对外仍输出字典特征（JSON 友好）")
+
+
+## 静态首关线索，供具名类型断言复用
+func _first_clues() -> Array:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
+	if typeof(raw) != TYPE_DICTIONARY:
+		return []
+	var levels: Array = (raw as Dictionary).get("levels", [])
+	if levels.is_empty():
+		return []
+	return (levels[0] as Dictionary).get("clues", [])
+
+
 func _verify_levels_validation() -> void:
 	var sol: Array = _make_snake_solution()
 	var clues: Array = []

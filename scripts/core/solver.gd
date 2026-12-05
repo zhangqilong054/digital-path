@@ -18,9 +18,28 @@ extends RefCounted
 const DEFAULT_BUDGET := 300000
 
 
+## 搜索过程计数器。原来是 [count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes]
+## 七元数组，靠 state[3] 这类下标读写；改成具名字段后，字段含义与 Node/Python 的键一一对应。
+class SolveStats:
+	var count: int = 0
+	var nodes: int = 0
+	var exhausted: bool = false
+	var backtracks: int = 0
+	var max_depth: int = 0
+	var max_branching: int = 0
+	var trial_nodes: int = 0
+
+	func to_dict() -> Dictionary:
+		return {
+			"count": count, "nodes": nodes, "exhausted": exhausted,
+			"backtracks": backtracks, "max_depth": max_depth,
+			"max_branching": max_branching, "trial_nodes": trial_nodes,
+		}
+
+
 ## 返回 { count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes }
 ## 预算耗尽时 count 不可信，调用方应按「未证明」保守处理。
-static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = DEFAULT_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
+static func count_solutions(nb: Dictionary, n: int, clue_at: Array, limit: int = 2, budget: int = DEFAULT_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
 	var num_of: Array = []
 	num_of.resize(n)
 	num_of.fill(0)
@@ -32,8 +51,7 @@ static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, b
 		if v <= 0:
 			continue
 		if cell_of[v] != -1:
-			var bad: Dictionary = {"count": 0, "nodes": 0, "exhausted": false,
-				"backtracks": 0, "max_depth": 0, "max_branching": 0, "trial_nodes": 0}
+			var bad: Dictionary = SolveStats.new().to_dict()
 			note_solve(stats, bad)
 			return bad
 		cell_of[v] = c
@@ -44,12 +62,10 @@ static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, b
 		width = int(round(sqrt(float(n))))
 	if width <= 0 or width * width != n:
 		width = 0
-	var state: Array = [0, 0, false, 0, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes
+	var st := SolveStats.new()
 	var conn: Dictionary = build_conn_state(n, clue_at, num_of, width)
-	solve_dfs(1, n, nb, num_of, cell_of, limit, state, budget, conn)
-	var res: Dictionary = {"count": state[0], "nodes": state[1], "exhausted": state[2],
-		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5],
-		"trial_nodes": state[6]}
+	solve_dfs(1, n, nb, num_of, cell_of, limit, st, budget, conn)
+	var res: Dictionary = st.to_dict()
 	note_solve(stats, res)
 	return res
 
@@ -108,7 +124,7 @@ static func build_conn_state(n: int, clue_at: Array, _num_of: Array, w: int = 0)
 ## 落子 k 在 c 后的连通性必要条件（与 tools/gen-levels.mjs:connectedAfter 同口径）：
 ## 从 c 出发沿「空格 + 数字 > k 的已占格」BFS，必须能到达
 ## 「当前格 + 所有空格 + 数字 > k 的线索格」。
-static func connected_after(c: int, k: int, n: int, nb: Array, num_of: Array, conn: Dictionary) -> bool:
+static func connected_after(c: int, k: int, n: int, nb: Dictionary, num_of: Array, conn: Dictionary) -> bool:
 	conn["stamp"] = int(conn["stamp"]) + 1
 	var stamp: int = int(conn["stamp"])
 	var seen: Array = conn["seen"]
@@ -141,7 +157,7 @@ static func connected_after(c: int, k: int, n: int, nb: Array, num_of: Array, co
 
 ## 与 Node 版 feasible 一致的候选剪枝：下一线索必须相邻，剩余步数必须够走到所有更靠后的线索。
 ## conn 为空时只保留邻接约束（供分布回归的「关闭剪枝」对照组使用）。
-static func candidate_ok(c: int, k: int, n: int, nb: Array, cell_of: Array, conn: Dictionary) -> bool:
+static func candidate_ok(c: int, k: int, n: int, nb: Dictionary, cell_of: Array, conn: Dictionary) -> bool:
 	if k < n:
 		var q: int = int(cell_of[k + 1])
 		if q != -1 and not (q in nb[c]):
@@ -164,29 +180,29 @@ static func candidate_ok(c: int, k: int, n: int, nb: Array, cell_of: Array, conn
 
 
 ## 返回 true 表示「停止搜索」（达到 limit / 预算耗尽 / 提前截断），false 表示继续。
-static func solve_dfs(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int, conn: Dictionary = {}) -> bool:
-	if state[0] >= limit:
+static func solve_dfs(k: int, n: int, nb: Dictionary, num_of: Array, cell_of: Array, limit: int, st: SolveStats, budget: int, conn: Dictionary = {}) -> bool:
+	if st.count >= limit:
 		return true
 	if k > n:
-		state[0] += 1
-		return state[0] >= limit
-	state[1] += 1
-	if k > int(state[4]):
-		state[4] = k
+		st.count += 1
+		return st.count >= limit
+	st.nodes += 1
+	if k > st.max_depth:
+		st.max_depth = k
 	# k == 1 没有前驱（cell_of[0] 恒为 -1），候选是全盘；其余层从前一格扩散。
 	var prev: int = int(cell_of[k - 1])
 	var fixed: int = int(cell_of[k])
 	if fixed != -1:
 		if prev != -1 and not (fixed in nb[prev]):
 			return false
-		return solve_dfs(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn)
-	state[6] += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
-	# 预算按 trial_nodes 判定（Node/Python 同口径）；用含线索层的 state[1] 会让 censored 提前分叉。
-	if int(state[6]) > budget:
-		state[2] = true
+		return solve_dfs(k + 1, n, nb, num_of, cell_of, limit, st, budget, conn)
+	st.trial_nodes += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
+	# 预算按 trial_nodes 判定（Node/Python 同口径）；用含线索层的 st.nodes 会让 censored 提前分叉。
+	if st.trial_nodes > budget:
+		st.exhausted = true
 		return true
 	var placed: int = 0
-	var cands: Array = nb[prev] if prev != -1 else _all_cells(n)
+	var cands: PackedInt32Array = nb[prev] if prev != -1 else _all_cells(n)
 	for nx in cands:
 		if num_of[nx] != 0:
 			continue
@@ -195,22 +211,22 @@ static func solve_dfs(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, 
 		cell_of[k] = nx
 		num_of[nx] = k
 		placed += 1
-		if placed > int(state[5]):
-			state[5] = placed
-		var before: int = int(state[0])
+		if placed > st.max_branching:
+			st.max_branching = placed
+		var before: int = st.count
 		var ok: bool = conn.is_empty() or connected_after(nx, k, n, nb, num_of, conn)
-		if ok and solve_dfs(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn):
+		if ok and solve_dfs(k + 1, n, nb, num_of, cell_of, limit, st, budget, conn):
 			return true
-		if int(state[0]) == before:
-			state[3] += 1  # 子树没找到解：记一次失败分支
+		if st.count == before:
+			st.backtracks += 1  # 子树没找到解：记一次失败分支
 		cell_of[k] = -1
 		num_of[nx] = 0
 	return false
 
 
 ## 数字 1 没有固定线索时的候选全集（全盘）。
-static func _all_cells(n: int) -> Array:
-	var out: Array = []
+static func _all_cells(n: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
 	out.resize(n)
 	for i in range(n):
 		out[i] = i
