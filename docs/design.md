@@ -43,7 +43,8 @@
 | — | `tools/stats-levels.mjs` | 多种子批量生成统计（成功率 / 失败原因 / difficulty 分布） |
 | `assets/scripts/core/layout.ts` | `scripts/core/layout.gd` | 竖屏布局纯函数（改为 Godot 坐标系） |
 | `assets/scripts/ui/BoardView.ts` | `scripts/ui/board_view.gd` | `Control._draw()` 绘制棋盘 / 连线 / 数字 / 图标 / 动效 |
-| `assets/scripts/ui/Hud.ts` | `scripts/ui/hud.gd` | 全绘制标题页 / HUD + 指针命中测试 + 设置面板；三类弹窗合并为数据描述 |
+| `assets/scripts/ui/Hud.ts` | `scripts/ui/hud.gd` | 全绘制标题页 / HUD + 指针命中测试 + 设置面板；弹窗状态只留 `_modal` + `_modal_data` |
+| — | `scripts/ui/overlay.gd` | 通用模态描述（面板 / 标题 / 文字行 / 按钮几何），三类弹窗共用一份 spec |
 | `assets/scripts/ui/EmbeddedIcons.ts` | 已移除 | Godot 直接导入 PNG，不再需要 base64 内嵌与矢量兜底 |
 | `assets/scripts/game/GameController.ts` | `scripts/game_controller.gd` | 装配 + 输入分发 + 计时与结算 |
 | — | `scripts/core/level_session.gd` | 关卡来源与关卡号（静态包 / 预生成池 / 特殊规则） |
@@ -185,7 +186,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3394 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3422 项断言）
 "E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd

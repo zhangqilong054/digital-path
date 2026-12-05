@@ -693,6 +693,78 @@ func _verify_main_scene() -> void:
 		waited += 0.2
 	_check(empty_pool.count() > 0, "空预生成池也由后台线程补出棋盘（等待 %.1fs）" % waited)
 	empty_pool.stop()
+	# ---------- 弹窗流程：状态收成一份，外观交给 overlay ----------
+	var dialog_log: Array = []
+	# 弹窗只出现在对局中（标题页有自己的按钮分支）
+	inst._hud.show_game()
+	inst._hud.show_finish(12.5, 100, 100,
+		func() -> void: dialog_log.append("next"),
+		func() -> void: dialog_log.append("replay"), 3, true)
+	_check(inst._hud._modal == "finish", "通关弹窗进入 finish 状态")
+	_check(inst._hud.blocks_board(), "通关弹窗挡住棋盘")
+	var fspec: Dictionary = inst._hud._modal_spec()
+	_check(int(fspec["buttons"].size()) == 3, "通关弹窗三个按钮，实际 %d" % int(fspec["buttons"].size()))
+	for mk in ["f_replay", "f_next", "f_home"]:
+		_check(inst._hud._btns.has(mk), "通关弹窗注册按钮 %s" % mk)
+	var fpanel: Rect2 = fspec["panel"]
+	_check(fpanel.position.y >= 0.0 and fpanel.end.y <= 900.0,
+		"通关面板不出屏：%.0f~%.0f" % [fpanel.position.y, fpanel.end.y])
+	var f_inside: bool = true
+	for fb in fspec["buttons"]:
+		f_inside = f_inside and fpanel.encloses(inst._hud._btns[String(fb["key"])]["rect"])
+	_check(f_inside, "通关按钮都落在面板内")
+	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关 (3)",
+		"倒计时初值为 3，实际 %s" % inst._hud._btns["f_next"]["text"])
+	inst._hud._process(1.2)
+	_check(String(inst._hud._btns["f_next"]["text"]) == "下一关 (2)",
+		"倒计时递减到 2，实际 %s" % inst._hud._btns["f_next"]["text"])
+	var replay_pos: Vector2 = inst._hud._btns["f_replay"]["rect"].position \
+		+ inst._hud._btns["f_replay"]["rect"].size / 2.0
+	_check(inst._hud.handle_pointer(replay_pos, true), "通关弹窗按钮吞掉点击")
+	_check(inst._hud._modal.is_empty(), "点击后弹窗关闭")
+	_check(dialog_log == ["replay"], "重玩回调触发一次，实际 %s" % str(dialog_log))
+	# 弹窗互斥：后开的顶掉先开的，按钮不残留
+	dialog_log.clear()
+	inst._hud.show_confirm("已填的数字会清空，线索保留", func() -> void: dialog_log.append("ok"))
+	_check(inst._hud._modal == "confirm", "重开确认进入 confirm 状态")
+	_check(not inst._hud._btns.has("f_next"), "确认弹窗不残留通关按钮")
+	_check(String(inst._hud._modal_spec()["lines"][0]["text"]) == "已填的数字会清空，线索保留",
+		"确认弹窗带提示文本")
+	inst._hud.show_finish(1.0, 10, 100, Callable(), Callable(), 2, false)
+	_check(inst._hud._modal == "finish" and not inst._hud._btns.has("confirm_ok"),
+		"后开的通关弹窗顶掉确认弹窗")
+	_check(String(inst._hud._btns["f_next"]["text"]) == "再来一关",
+		"has_next=false 时按钮为再来一关，实际 %s" % inst._hud._btns["f_next"]["text"])
+	inst._hud._process(3.5)
+	_check(inst._hud._modal == "finish" and int(inst._hud._modal_left) == 3,
+		"has_next=false 不倒计时跳关")
+	# 取消不回调、确定回调一次
+	dialog_log.clear()
+	inst._hud.show_confirm("再来一次", func() -> void: dialog_log.append("ok"))
+	var cancel_pos: Vector2 = inst._hud._btns["confirm_cancel"]["rect"].position \
+		+ inst._hud._btns["confirm_cancel"]["rect"].size / 2.0
+	inst._hud.handle_pointer(cancel_pos, true)
+	_check(inst._hud._modal.is_empty() and dialog_log.is_empty(), "取消重开不触发回调")
+	inst._hud.show_confirm("再来一次", func() -> void: dialog_log.append("ok"))
+	var ok_pos: Vector2 = inst._hud._btns["confirm_ok"]["rect"].position \
+		+ inst._hud._btns["confirm_ok"]["rect"].size / 2.0
+	inst._hud.handle_pointer(ok_pos, true)
+	_check(dialog_log == ["ok"], "确定重开触发一次回调，实际 %s" % str(dialog_log))
+	# 失败弹窗：文案、按钮、遮罩吞点击
+	dialog_log.clear()
+	inst._hud.show_fail(func() -> void: dialog_log.append("retry"))
+	_check(inst._hud._modal == "fail", "失败弹窗进入 fail 状态")
+	_check(String(inst._hud._modal_spec()["title"]) == "挑战失败", "失败弹窗标题正确")
+	_check(inst._hud._btns.has("fail_retry") and inst._hud._btns.has("fail_home"), "失败弹窗两个按钮")
+	_check(inst._hud.handle_pointer(Vector2(4.0, 4.0), true), "弹窗外空白点击被遮罩吞掉")
+	_check(inst._hud._modal == "fail", "遮罩点击不关闭弹窗")
+	var retry_pos: Vector2 = inst._hud._btns["fail_retry"]["rect"].position \
+		+ inst._hud._btns["fail_retry"]["rect"].size / 2.0
+	inst._hud.handle_pointer(retry_pos, true)
+	_check(dialog_log == ["retry"] and inst._hud._modal.is_empty(), "重试回调触发且弹窗关闭")
+	# 收尾：不留弹窗，避免影响后续等待帧的断言
+	inst._hud.hide_all()
+	_check(not inst._hud.blocks_board(), "hide_all 清空弹窗")
 	# 恢复用户设置；音乐播放器已 detach，整个回归未创建音频流
 	p.set_music_on(orig_music)
 	p.set_sound_on(orig_sound)

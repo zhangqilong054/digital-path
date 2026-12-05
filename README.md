@@ -79,7 +79,7 @@ python experiments/logic_solver/verify_parity.py
 
 ```
 [verify] digital-path 核心逻辑回归开始
-[verify] 共 3394 项断言，失败 0 项
+[verify] 共 3422 项断言，失败 0 项
 
 [dist-verify] 分布回归开始，样本 60 关
 [dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
@@ -91,7 +91,7 @@ python experiments/logic_solver/verify_parity.py
 [parity] 6 关 + 2 条边界样本，失败 0 项（容差 1e-06）
 ```
 
-回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
+回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、弹窗互斥与按钮回调（含倒计时自动跳关）、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
@@ -171,7 +171,8 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/core/levels.gd` | 关卡包校验：结构、严格整数类型、difficulty 1-3、解路径连续性、钥匙锁序 |
 | `scripts/core/sequence_rule.gd` | 特殊关编号映射层（等差 / 倍数，纯显示层） |
 | `scripts/core/layout.gd` | 纯函数布局计算，供 HUD 与回归共用 |
-| `scripts/ui/hud.gd` | 全自绘 HUD：标题页 / 设置 / 结算 / 命中测试 |
+| `scripts/ui/hud.gd` | 全自绘 HUD：标题页 / 设置 / 结算 / 命中测试（弹窗外观见 `overlay.gd`） |
+| `scripts/ui/overlay.gd` | 通用模态描述：面板、标题、文字行、按钮几何与文案 |
 | `scripts/ui/board_view.gd` | 棋盘绘制：格子、数字、连线、动效 |
 | `scripts/ui/theme.gd` | 色板、圆角矩形、文字绘制与截断 |
 | `scripts/platform.gd` | 平台适配层：设置持久化 / 音效 / 背景音乐 / 震动 |

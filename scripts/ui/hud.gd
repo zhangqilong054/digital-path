@@ -6,6 +6,7 @@ extends Control
 
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const Rules = preload("res://scripts/core/rules.gd")
+const Overlay = preload("res://scripts/ui/overlay.gd")
 
 const TEX_HEART := "res://assets/textures/heart.png"
 const LIFE_PULSE_DUR := 0.26
@@ -39,22 +40,13 @@ var next_visible: bool = false
 var toast_text: String = ""
 var toast_left: float = 0.0
 
-var finish_visible: bool = false
-var finish_seconds: float = 0.0
-var finish_linked: int = 0
-var finish_total: int = 100
-var finish_has_next: bool = true
-var finish_left: int = 3
-var finish_tick: float = 0.0
-var _finish_next: Callable = Callable()
-var _finish_replay: Callable = Callable()
-
-var fail_visible: bool = false
-var _fail_retry: Callable = Callable()
-
-var confirm_visible: bool = false
-var confirm_message: String = ""
-var _confirm_ok: Callable = Callable()
+## 弹窗统一收成一份状态：kind 决定长什么样（见 overlay.gd），data 供其取数，cb 存回调键。
+## 同一时刻最多一个弹窗，因此不再需要三组布尔互斥。
+var _modal: String = ""
+var _modal_data: Dictionary = {}
+var _modal_cb: Dictionary = {}
+var _modal_left: int = 3
+var _modal_tick: float = 0.0
 
 ## 标题页：一个「第 xxx 关」开始按钮 + 设置入口。显示的是顺序关卡号，由控制器给定。
 var title_visible: bool = false
@@ -81,7 +73,7 @@ func setup(l: Dictionary, callbacks: Dictionary) -> void:
 
 
 func blocks_board() -> bool:
-	return finish_visible or fail_visible or confirm_visible or title_visible or settings_visible
+	return not _modal.is_empty() or title_visible or settings_visible
 
 
 func _call(key: String, arg: Variant = null) -> void:
@@ -259,66 +251,80 @@ func show_finish(
 	on_next: Callable, on_replay: Callable,
 	value: int = -1, has_next: bool = true,
 ) -> void:
-	hide_finish()
-	hide_fail()
-	hide_confirm()
-	settings_visible = false
-	finish_visible = true
-	finish_seconds = seconds
-	finish_linked = linked
-	finish_total = total
-	finish_has_next = has_next
-	_finish_next = on_next
-	_finish_replay = on_replay
 	if value >= 0:
 		stars = clampi(value, 0, 3)
-	finish_left = 3
-	finish_tick = 0.0
+	_modal = "finish"
+	_modal_data = {
+		"seconds": seconds, "linked": linked, "total": total,
+		"has_next": has_next, "left": 3,
+	}
+	_modal_cb = {"next": on_next, "replay": on_replay}
+	settings_visible = false
+	_modal_left = 3
+	_modal_tick = 0.0
 	_rebuild_buttons()
 	queue_redraw()
 
 
 func hide_finish() -> void:
-	finish_visible = false
-	_finish_next = Callable()
-	_finish_replay = Callable()
-	_rebuild_buttons()
-	queue_redraw()
+	_close_modal("finish")
 
 
 func show_fail(on_retry: Callable) -> void:
-	hide_finish()
-	hide_confirm()
+	_modal = "fail"
+	_modal_data = {"max_errors": Rules.MAX_ERRORS}
+	_modal_cb = {"retry": on_retry}
 	settings_visible = false
-	fail_visible = true
-	_fail_retry = on_retry
 	_rebuild_buttons()
 	queue_redraw()
 
 
 func hide_fail() -> void:
-	fail_visible = false
-	_fail_retry = Callable()
-	_rebuild_buttons()
-	queue_redraw()
+	_close_modal("fail")
 
 
 func show_confirm(message: String, on_ok: Callable) -> void:
-	hide_finish()
-	hide_fail()
+	_modal = "confirm"
+	_modal_data = {"message": message}
+	_modal_cb = {"ok": on_ok}
 	settings_visible = false
-	confirm_visible = true
-	confirm_message = message
-	_confirm_ok = on_ok
 	_rebuild_buttons()
 	queue_redraw()
 
 
 func hide_confirm() -> void:
-	confirm_visible = false
-	_confirm_ok = Callable()
+	_close_modal("confirm")
+
+
+## 只关掉指定的那一类弹窗，避免关错别的弹窗；不带参数则无条件关闭
+func _close_modal(kind: String = "") -> void:
+	if not kind.is_empty() and _modal != kind:
+		return
+	if _modal.is_empty():
+		return
+	_modal = ""
+	_modal_data = {}
+	_modal_cb = {}
 	_rebuild_buttons()
 	queue_redraw()
+
+
+## 当前弹窗的描述（供绘制与按钮几何共用），无弹窗时为空字典
+func _modal_spec() -> Dictionary:
+	if _modal.is_empty() or _layout.is_empty():
+		return {}
+	var data: Dictionary = _modal_data.duplicate()
+	data["stars"] = stars
+	data["star_pulse"] = _star_pulse
+	data["left"] = _modal_left
+	return Overlay.spec(_modal, float(_layout["w"]), float(_layout["h"]), data)
+
+
+func _modal_call(key: String) -> void:
+	var cb: Callable = _modal_cb.get(key, Callable())
+	_close_modal()
+	if cb.is_valid():
+		cb.call()
 
 
 func _process(delta: float) -> void:
@@ -337,18 +343,15 @@ func _process(delta: float) -> void:
 	if _star_pulse > 0.0:
 		_star_pulse = maxf(0.0, _star_pulse - delta)
 		dirty = true
-	if finish_visible and finish_has_next:
-		finish_tick += delta
-		if finish_tick >= 1.0:
-			finish_tick -= 1.0
-			finish_left -= 1
+	if _modal == "finish" and bool(_modal_data.get("has_next", false)):
+		_modal_tick += delta
+		if _modal_tick >= 1.0:
+			_modal_tick -= 1.0
+			_modal_left -= 1
 			dirty = true
 			_rebuild_buttons()
-			if finish_left <= 0:
-				var cb: Callable = _finish_next
-				hide_finish()
-				if cb.is_valid():
-					cb.call()
+			if _modal_left <= 0:
+				_modal_call("next")
 				return
 	if dirty:
 		queue_redraw()
@@ -428,22 +431,11 @@ func _rebuild_buttons() -> void:
 		var enabled: bool = undo_enabled if btn_key == "undo" else (hint_remaining > 0 if btn_key == "hint" else true)
 		_btn(btn_key, start_x + i * (bw + gap), footer_y, bw, 64.0, text, enabled, btn_key == "next")
 
-	if finish_visible:
-		var cy: float = h / 2.0 + 130.0
-		_btn("f_replay", w / 2.0 - 186.0, cy, 170.0, 72.0, "重玩本关")
-		_btn("f_next", w / 2.0, cy, 170.0, 72.0,
-			"下一关 (%d)" % maxi(finish_left, 0) if finish_has_next else "再来一关")
-		_btn("f_home", w / 2.0 + 186.0, cy, 170.0, 72.0, "主菜单")
-
-	if fail_visible:
-		var cy: float = h / 2.0 + 110.0
-		_btn("fail_retry", w / 2.0 - 120.0, cy, 220.0, 72.0, "重试本关")
-		_btn("fail_home", w / 2.0 + 120.0, cy, 220.0, 72.0, "主菜单")
-
-	if confirm_visible:
-		var cy: float = h / 2.0 + 80.0
-		_btn("confirm_cancel", w / 2.0 - 130.0, cy, 220.0, 72.0, "取消")
-		_btn("confirm_ok", w / 2.0 + 130.0, cy, 220.0, 72.0, "确定重开")
+	if not _modal.is_empty():
+		var spec: Dictionary = _modal_spec()
+		for b in spec.get("buttons", []):
+			_btn(String(b["key"]), w / 2.0 + float(b["dx"]), float(b["y"]),
+				float(b["w"]), float(b["h"]), String(b["label"]), true, bool(b["primary"]))
 
 	if settings_visible:
 		_add_settings_buttons()
@@ -476,16 +468,15 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 	return blocks_board()
 
 
-## 当前屏幕上可点的按钮：标题页 / 弹窗各自只认自己的前缀
+## 当前屏幕上可点的按钮：标题页 / 弹窗各自只认自己的按钮键
 func _allowed_buttons() -> Array:
 	if title_visible:
 		return _keys_with_prefix("title_")
-	if finish_visible:
-		return _keys_with_prefix("f_")
-	if fail_visible:
-		return _keys_with_prefix("fail_")
-	if confirm_visible:
-		return _keys_with_prefix("confirm_")
+	if not _modal.is_empty():
+		var out: Array = []
+		for b in _modal_spec().get("buttons", []):
+			out.append(String(b["key"]))
+		return out
 	return _btns.keys()
 
 
@@ -495,10 +486,6 @@ func _keys_with_prefix(prefix: String) -> Array:
 		if String(key).begins_with(prefix):
 			out.append(key)
 	return out
-
-
-static func _is_modal_button(key: String) -> bool:
-	return key.begins_with("f_") or key.begins_with("fail_") or key.begins_with("confirm_")
 
 
 func _on_button(btn_key: String) -> void:
@@ -524,33 +511,21 @@ func _on_button(btn_key: String) -> void:
 		"next":
 			_call("next")
 		"f_next":
-			var cb: Callable = _finish_next
-			hide_finish()
-			if cb.is_valid():
-				cb.call()
+			_modal_call("next")
 		"f_replay":
-			var cb: Callable = _finish_replay
-			hide_finish()
-			if cb.is_valid():
-				cb.call()
+			_modal_call("replay")
 		"f_home":
-			hide_finish()
+			_close_modal()
 			_call("exit_level")
 		"fail_retry":
-			var cb: Callable = _fail_retry
-			hide_fail()
-			if cb.is_valid():
-				cb.call()
+			_modal_call("retry")
 		"fail_home":
-			hide_fail()
+			_close_modal()
 			_call("exit_level")
 		"confirm_cancel":
-			hide_confirm()
+			_close_modal()
 		"confirm_ok":
-			var cb: Callable = _confirm_ok
-			hide_confirm()
-			if cb.is_valid():
-				cb.call()
+			_modal_call("ok")
 
 
 # ---------- 绘制 ----------
@@ -633,77 +608,31 @@ func _draw() -> void:
 	_draw_meta_line(meta_upper, float(_layout["header_bottom"]), float(_layout["board_top"]))
 	_draw_meta_line(meta_lower, float(_layout["board_bottom"]), float(_layout["footer_top"]))
 
+	# 弹窗按钮归弹窗自己画（顺序压在遮罩之上），这里只画常驻按钮
+	var modal_spec: Dictionary = _modal_spec()
+	var modal_keys: Dictionary = {}
+	for b in modal_spec.get("buttons", []):
+		modal_keys[String(b["key"])] = true
 	for btn_key in _btns.keys():
-		var info: Dictionary = _btns[btn_key]
-		if _is_modal_button(btn_key) or btn_key.begins_with("set_") or btn_key.begins_with("title_"):
+		if modal_keys.has(btn_key) or btn_key.begins_with("set_") or btn_key.begins_with("title_"):
 			continue
-		_draw_button(info)
+		_draw_button(_btns[btn_key])
 
-	_draw_modal()
+	_draw_modal(modal_spec)
 	if settings_visible:
 		_draw_settings()
 
 
-## 三类弹窗共用一套绘制：面板 + 标题 + 若干行文字 + 按钮键列表
-func _draw_modal() -> void:
-	var content: Dictionary = _modal_content()
-	if content.is_empty():
+## 弹窗绘制：遮罩由 HUD 负责，面板/文字由 overlay 负责，按钮沿用统一按钮画法
+func _draw_modal(spec: Dictionary) -> void:
+	if spec.is_empty():
 		return
 	_draw_overlay()
-	var panel: Rect2 = content["panel"]
-	_draw_panel(panel.position.x + panel.size.x / 2.0, panel.position.y + panel.size.y / 2.0,
-		panel.size.x, panel.size.y)
-	var cx: float = panel.position.x + panel.size.x / 2.0
-	NPTheme.text_centered(self, Vector2(cx, float(content["title_y"])), String(content["title"]),
-		int(content["title_size"]), NPTheme.color(NPTheme.TEXT_DARK))
-	for line in content["lines"]:
-		NPTheme.text_centered(self, Vector2(cx, float(line["y"])), String(line["text"]),
-			int(line["size"]), NPTheme.color(String(line["color"])), float(line.get("width", -1.0)))
-	for btn_key in content["buttons"]:
-		_draw_button(_btns[btn_key])
-
-
-func _modal_content() -> Dictionary:
-	if not (finish_visible or fail_visible or confirm_visible):
-		return {}
-	var w: float = float(_layout["w"])
-	var cy: float = float(_layout["h"]) / 2.0
-	if finish_visible:
-		var scale: float = 1.0
-		if _star_pulse > 0.0:
-			scale = 1.0 + 0.5 * sin((0.34 - _star_pulse) / 0.34 * PI)
-		return {
-			"panel": Rect2(w / 2.0 - 310.0, cy - 220.0, 620.0, 440.0),
-			"title": "通 关", "title_size": 46, "title_y": cy - 160.0,
-			"lines": [
-				{"y": cy - 108.0, "text": NPTheme.star_text(stars),
-					"size": int(round(34.0 * scale)), "color": NPTheme.STAR_GOLD},
-				{"y": cy - 62.0, "text": "用时 %.1f 秒  ·  连线 %d/%d" % [finish_seconds, finish_linked, finish_total],
-					"size": 26, "color": NPTheme.BTN_TEXT},
-				{"y": cy - 20.0, "text": "全部数字已连成一条路径",
-					"size": 20, "color": NPTheme.TEXT_DIM},
-			],
-			"buttons": ["f_replay", "f_next", "f_home"],
-		}
-	if fail_visible:
-		return {
-			"panel": Rect2(w / 2.0 - 310.0, cy - 210.0, 620.0, 420.0),
-			"title": "挑战失败", "title_size": 44, "title_y": cy - 140.0,
-			"lines": [
-				{"y": cy - 64.0, "text": "3 次错误已用完", "size": 26, "color": NPTheme.BTN_TEXT},
-				{"y": cy - 20.0, "text": "数字必须连成一条路径", "size": 20, "color": NPTheme.TEXT_DIM},
-			],
-			"buttons": ["fail_retry", "fail_home"],
-		}
-	return {
-		"panel": Rect2(w / 2.0 - 280.0, cy - 160.0, 560.0, 320.0),
-		"title": "重开本关？", "title_size": 34, "title_y": cy - 100.0,
-		"lines": [
-			{"y": cy - 30.0, "text": confirm_message, "size": 22,
-				"color": NPTheme.TEXT_DIM, "width": 500.0},
-		],
-		"buttons": ["confirm_cancel", "confirm_ok"],
-	}
+	Overlay.draw(self, spec)
+	for b in spec.get("buttons", []):
+		var key: String = String(b["key"])
+		if _btns.has(key):
+			_draw_button(_btns[key])
 
 
 func _draw_title() -> void:
