@@ -51,24 +51,41 @@ func _initialize() -> void:
 func _verify_layout() -> void:
 	var l: Dictionary = Layout.compute_hud_layout(720.0, 1280.0, 10, 10)
 	_check(int(l["cell"]) == 64, "基准屏格子应为 64，实际 %d" % int(l["cell"]))
-	_check(int(l["top_y"]) == 50, "顶栏 y=%d" % int(l["top_y"]))
-	_check(int(l["header_bottom"]) == 256, "头部下界=%d" % int(l["header_bottom"]))
+	_check(int(l["top_y"]) == 46, "顶栏 y=%d" % int(l["top_y"]))
+	# 顶区 3 条带：标题 44 + 状态 40 + 进度 16/说明 24 → 下界 180（旧版 256）
+	_check(int(l["header_bottom"]) == 180, "头部下界=%d" % int(l["header_bottom"]))
 	_check(int(l["footer_top"]) == 1168, "底栏上界=%d" % int(l["footer_top"]))
-	_check(int(l["board_y"]) == 712, "棋盘中心=%d" % int(l["board_y"]))
-	_check(int(l["board_top"]) == 392 and int(l["board_bottom"]) == 1032, "棋盘上下界")
+	_check(int(l["board_y"]) == 674, "棋盘中心=%d" % int(l["board_y"]))
+	_check(int(l["board_top"]) == 354 and int(l["board_bottom"]) == 994, "棋盘上下界")
+	_check(int(l["x"]) == 0, "720 宽内容左偏移为 0，实际 %d" % int(l["x"]))
 	var long_screen: Dictionary = Layout.compute_hud_layout(1080.0, 2340.0, 10, 10)
 	_check(int(long_screen["w"]) == 720, "横屏内容宽夹到 720")
+	_check(int(long_screen["x"]) == 180, "宽屏内容居中，左偏移 %d" % int(long_screen["x"]))
 	_check(int(long_screen["cell"]) == 64, "长屏格子仍为 64")
-	_check(int(long_screen["board_y"]) == 1242, "长屏棋盘中心=%d" % int(long_screen["board_y"]))
+	_check(int(long_screen["board_y"]) == 1204, "长屏棋盘中心=%d" % int(long_screen["board_y"]))
 	var desktop: Dictionary = Layout.compute_hud_layout(720.0, 900.0, 10, 10)
-	_check(int(desktop["cell"]) == 46, "桌面预览 720x900 格子缩到 46，实际 %d" % int(desktop["cell"]))
-	_check(int(desktop["board_y"]) == 522 and int(desktop["footer_top"]) == 788,
+	_check(int(desktop["cell"]) == 55, "桌面预览 720x900 格子放大到 55，实际 %d" % int(desktop["cell"]))
+	_check(int(desktop["board_y"]) == 484 and int(desktop["footer_top"]) == 788,
 		"桌面预览棋盘中心/底栏上界=%d/%d" % [int(desktop["board_y"]), int(desktop["footer_top"])])
-	_check(int(desktop["board_top"]) - int(desktop["header_bottom"]) >= 30
-		and int(desktop["footer_top"]) - int(desktop["board_bottom"]) >= 30,
-		"统计条/操作提示与棋盘上下留白各 >=30px，实际 %d/%d" % [
+	_check(int(desktop["board_top"]) - int(desktop["header_bottom"]) >= 20
+		and int(desktop["footer_top"]) - int(desktop["board_bottom"]) >= 20,
+		"棋盘上下净空各 >=20px，实际 %d/%d" % [
 			int(desktop["board_top"]) - int(desktop["header_bottom"]),
 			int(desktop["footer_top"]) - int(desktop["board_bottom"])])
+	# 性质断言：头/底栏不动，顶区高度与屏高无关；棋盘始终夹在两条栏之间
+	for h in [800.0, 900.0, 1280.0, 1600.0, 2340.0]:
+		var s: Dictionary = Layout.compute_hud_layout(720.0, h, 10, 10)
+		_check(int(s["header_bottom"]) == 180, "顶区下界与屏高无关（h=%.0f）" % h)
+		_check(int(s["board_top"]) >= int(s["header_bottom"]) + 20, "棋盘不压顶区（h=%.0f）" % h)
+		_check(int(s["footer_top"]) >= int(s["board_bottom"]) + 20, "棋盘不压底栏（h=%.0f）" % h)
+		_check(int(s["header_bottom"]) + int(s["cell"]) * 10 <= int(s["footer_top"]),
+			"顶区 + 棋盘高 <= 底栏上界（h=%.0f）" % h)
+	_check(int(Layout.compute_hud_layout(1600.0, 900.0, 10, 10)["x"]) == 440,
+		"1600x900 下内容区居中偏移 440")
+	# toast 是浮层：它必须落在棋盘底板之上方，不许进棋盘区
+	_check(int(desktop["toast_y"]) + int(desktop["toast_h"]) / 2 <= int(desktop["board_top"]) - 12,
+		"toast 浮层不进棋盘：%d vs %d" % [
+			int(desktop["toast_y"]) + int(desktop["toast_h"]) / 2, int(desktop["board_top"])])
 
 
 func _verify_sequence_rule() -> void:
@@ -506,7 +523,7 @@ func _verify_main_scene() -> void:
 	_check(inst._hud.title_visible and inst._hud.blocks_board(), "标题页显示且挡住棋盘")
 	_check(not inst._view.visible, "标题页隐藏棋盘")
 	_check(inst._hud._btns.has("title_start"), "标题页有开始按钮")
-	_check(String(inst._hud._btns["title_start"]["text"]).begins_with("第 "),
+	_check(String(inst._hud._btns["title_start"]["text"]).begins_with("开始第 "),
 		"开始按钮显示关卡号: %s" % str(inst._hud._btns["title_start"]["text"]))
 	_check(inst._level_no == 1, "启动标题页显示第 1 关，实际 %d" % inst._level_no)
 	_check(inst._parse_debug_args(PackedStringArray(["--level=5"]))["level"] == 5, "调试参数 --level=5")
@@ -534,7 +551,7 @@ func _verify_main_scene() -> void:
 	inst._error_in_stroke = false
 	inst.exit_level()
 	_check(inst._at_title, "调试测试后回到标题页")
-	_check(String(inst._hud._btns["title_start"]["text"]) == "第 1 关",
+	_check(String(inst._hud._btns["title_start"]["text"]) == "开始第 1 关",
 		"开始按钮文字为第 1 关")
 	_check(not inst._hud._btns.has("levels") and not inst._hud._btns.has("menu"),
 		"已移除选关按钮与旧菜单")
@@ -716,7 +733,7 @@ func _verify_main_scene() -> void:
 	_check(not inst._view.visible, "回标题隐藏棋盘")
 	_check(inst._level_no == no_before_exit,
 		"退出后标题关卡号保持第 %d 关不变，实际第 %d 关" % [no_before_exit, inst._level_no])
-	_check(String(inst._hud._btns["title_start"]["text"]) == "第 %d 关" % no_before_exit,
+	_check(String(inst._hud._btns["title_start"]["text"]) == "开始第 %d 关" % no_before_exit,
 		"退出后标题按钮文字保持第 %d 关" % no_before_exit)
 	# 标题页按钮点击：关卡号不变，内容随机抽取
 	var start_title_pos2: Vector2 = inst._hud._btns["title_start"]["rect"].position + inst._hud._btns["title_start"]["rect"].size / 2.0
