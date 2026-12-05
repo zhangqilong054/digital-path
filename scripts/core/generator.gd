@@ -9,10 +9,13 @@
 extends RefCounted
 
 const Board = preload("res://scripts/core/board.gd")
+const Solver = preload("res://scripts/core/solver.gd")
+const Difficulty = preload("res://scripts/core/difficulty.gd")
 
 const PATH_BUDGET := 400000
-const SOLVE_BUDGET := 300000
+const SOLVE_BUDGET := Solver.DEFAULT_BUDGET
 const MAX_LEVEL_ATTEMPTS := 24
+const MAX_CANDIDATES := 4
 
 
 # ---------- 随机哈密顿路径 ----------
@@ -62,150 +65,29 @@ static func _path_dfs(dep: int, cur: int, nb: Array, vis: Array, path: Array, rn
 	return false
 
 
-# ---------- 解数计数（最多数到 limit） ----------
+# ---------- 解数计数（薄包装，实现见 solver.gd） ----------
 
-## 返回 { "count": 解数, "nodes": 搜索节点数, "exhausted": 预算是否耗尽,
-##         "backtracks": 失败分支数, "max_depth": 最深搜索数字, "max_branching": 单节点最大候选数 }
-## 预算耗尽时 count 不可信，调用方应按「不唯一」保守处理。
-## 附加统计是轻量难度模型的原料（与 tools/gen-levels.mjs 的求解统计同口径）；
-## 运行时 difficulty 仍保持普通档 1，不做运行时打标（与审查建议一致）。
-static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET, stats: Dictionary = {}) -> Dictionary:
-	var num_of: Array = []
-	num_of.resize(n)
-	num_of.fill(0)
-	var cell_of: Array = []
-	cell_of.resize(n + 1)
-	cell_of.fill(-1)
-	for c in range(n):
-		var v: int = int(clue_at[c])
-		if v <= 0:
-			continue
-		if cell_of[v] != -1:
-			var bad: Dictionary = {"count": 0, "nodes": 0, "exhausted": false,
-				"backtracks": 0, "max_depth": 0, "max_branching": 0, "trial_nodes": 0}
-			_note_solve(stats, bad)
-			return bad
-		cell_of[v] = c
-		num_of[c] = v
-	var state: Array = [0, 0, false, 0, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes
-	var conn: Dictionary = _build_conn_state(n, clue_at, num_of)
-	_solve(2, n, nb, num_of, cell_of, limit, state, budget, conn)
-	var res: Dictionary = {"count": state[0], "nodes": state[1], "exhausted": state[2],
-		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5],
-		"trial_nodes": state[6]}
-	_note_solve(stats, res)
-	return res
+## 返回 { count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes }
+## 预算耗尽时 count 不可信，调用方应按「未证明」保守处理。
+static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = SOLVE_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
+	return Solver.count_solutions(nb, n, clue_at, limit, budget, stats, w)
 
 
-## 实验统计专用：不消耗随机数，也不改变求解流程。
-## trial_nodes 与 tools/gen-levels.mjs 的 nodes 同口径（只数非线索格的尝试），
-## 因此 gf = trial_nodes / 空格数 才与 README 的难度阈值可比。
+## 兼容旧调用点与回归脚本；实现已迁到 solver.gd。
 static func _note_solve(stats: Dictionary, res: Dictionary) -> void:
-	if stats.is_empty():
-		return
-	stats["solver_calls"] = int(stats.get("solver_calls", 0)) + 1
-	stats["solver_nodes_total"] = int(stats.get("solver_nodes_total", 0)) + int(res["nodes"])
+	Solver.note_solve(stats, res)
 
 
-
-## 返回 true 表示「停止搜索」（达到 limit / 预算耗尽 / 提前截断），false 表示继续。
-## 连通性剪枝状态：later_count[k] = 数字 >= k 的线索个数；seen/queue 为 BFS 复用缓冲。
-static func _build_conn_state(n: int, clue_at: Array, num_of: Array) -> Dictionary:
-	var later: Array = []
-	later.resize(n + 2)
-	later[n + 1] = 0
-	# clue_at 是「格 -> 数字」；later[k] 按数字统计数字 >= k 的线索个数
-	var is_clue: Array = []
-	is_clue.resize(n + 1)
-	is_clue.fill(false)
-	for c in range(n):
-		var v: int = int(clue_at[c])
-		if v > 0 and v <= n:
-			is_clue[v] = true
-	for k in range(n, 0, -1):
-		later[k] = int(later[k + 1]) + (1 if is_clue[k] else 0)
-	var seen: Array = []
-	seen.resize(n)
-	seen.fill(0)
-	var queue: Array = []
-	queue.resize(n)
-	return {"later": later, "seen": seen, "queue": queue, "stamp": 0}
+static func _build_conn_state(n: int, clue_at: Array, num_of: Array, w: int = 0) -> Dictionary:
+	return Solver.build_conn_state(n, clue_at, num_of, w)
 
 
-## 落子 k 在 c 后的连通性必要条件（与 Node 版 gen-levels.mjs:connectedAfter 同口径）：
-## 从 c 出发沿「空格 + 数字 > k 的已占格」BFS，必须能到达
-## 「当前格 + 所有空格 + 数字 > k 的线索格」。
 static func _connected_after(c: int, k: int, n: int, nb: Array, num_of: Array, conn: Dictionary) -> bool:
-	conn["stamp"] = int(conn["stamp"]) + 1
-	var stamp: int = int(conn["stamp"])
-	var seen: Array = conn["seen"]
-	var queue: Array = conn["queue"]
-	var head: int = 0
-	var tail: int = 0
-	var cnt: int = 0
-	seen[c] = stamp
-	queue[tail] = c
-	tail += 1
-	cnt += 1
-	while head < tail:
-		var u: int = int(queue[head])
-		head += 1
-		for t in nb[u]:
-			var nv: int = int(num_of[t])
-			if (nv == 0 or nv > k) and int(seen[t]) != stamp:
-				seen[t] = stamp
-				queue[tail] = t
-				tail += 1
-				cnt += 1
-	var occupied_now: int = 0
-	for v in num_of:
-		if int(v) != 0:
-			occupied_now += 1
-	var empty: int = n - occupied_now
-	var need: int = 1 + empty + maxi(0, int(conn["later"][k + 1]))
-	return cnt == need
+	return Solver.connected_after(c, k, n, nb, num_of, conn)
 
 
 static func _solve(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int, conn: Dictionary = {}) -> bool:
-	if state[0] >= limit:
-		return true
-	if state[1] > budget:
-		state[2] = true
-		return true
-	if k > n:
-		state[0] += 1
-		return state[0] >= limit
-	state[1] += 1
-	if k > int(state[4]):
-		state[4] = k
-	var prev: int = cell_of[k - 1]
-	if prev == -1:
-		return false
-	var fixed: int = cell_of[k]
-	if fixed != -1:
-		if not (fixed in nb[prev]):
-			return false
-		return _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn)
-	state[6] += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
-	var placed: int = 0
-	for nx in nb[prev]:
-		if num_of[nx] != 0:
-			continue
-		cell_of[k] = nx
-		num_of[nx] = k
-		placed += 1
-		if placed > int(state[5]):
-			state[5] = placed
-		var before: int = int(state[0])
-		# 连通性剪枝：仅当 conn 有效时启用（count_solutions 总是构建）
-		var ok: bool = conn.is_empty() or _connected_after(nx, k, n, nb, num_of, conn)
-		if ok and _solve(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn):
-			return true
-		if int(state[0]) == before:
-			state[3] += 1  # 子树没找到解：记一次失败分支
-		cell_of[k] = -1
-		num_of[nx] = 0
-	return false
+	return Solver.solve_dfs(k, n, nb, num_of, cell_of, limit, state, budget, conn)
 
 
 # ---------- 线索分布 ----------
@@ -249,7 +131,7 @@ static func _clue_count(clues: Array) -> int:
 # ---------- 挖空 / 补线索 ----------
 
 ## 从「全线索」开始挖空，挖掉后仍唯一才保留；挖到 floor 条即停。
-static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int, stats: Dictionary = {}) -> Array:
+static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, floor_clues: int, budget: int, stats: Dictionary = {}, w: int = 0) -> Array:
 	var clues: Array = []
 	clues.resize(n)
 	clues.fill(0)
@@ -280,7 +162,7 @@ static func carve(nb: Array, n: int, path: Array, rng: RandomNumberGenerator, fl
 			if saved == 0:
 				continue
 			clues[c] = 0
-			var res: Dictionary = count_solutions(nb, n, clues, 2, budget, stats)
+			var res: Dictionary = count_solutions(nb, n, clues, 2, budget, stats, w)
 			if int(res["count"]) == 1 and not bool(res["exhausted"]):
 				count -= 1
 				changed = true
@@ -333,13 +215,18 @@ static func densify(w: int, n: int, clues: Array, path: Array, target: int, rng:
 # ---------- 对外入口 ----------
 
 ## 生成一关并校验唯一解；失败返回空字典。
-static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator, stats: Dictionary = {}) -> Dictionary:
+## target_difficulty > 0 时最多评估 MAX_CANDIDATES 个合法候选，返回档位最接近的一个。
+static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberGenerator, stats: Dictionary = {}, target_difficulty: int = 0) -> Dictionary:
 	var t0: int = Time.get_ticks_usec()
 	var grid: Dictionary = Board.build_grid(w, h)
 	var nb: Array = grid["nb"]
 	var n: int = int(grid["n"])
 	var floor_clues: int = maxi(2, clues_target - 4)
 	var reason: String = "unknown"
+	var target: int = clampi(target_difficulty, 1, 3) if target_difficulty > 0 else 0
+	var best: Dictionary = {}
+	var best_dist: int = 1 << 30
+	var candidates: int = 0
 	for _attempt in range(MAX_LEVEL_ATTEMPTS):
 		stats["attempts"] = int(stats.get("attempts", 0)) + 1
 		var path: Array = random_path(nb, n, rng)
@@ -347,15 +234,14 @@ static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberG
 			reason = "path_budget"
 			_bump(stats, "path_failures")
 			continue
-		var clues: Array = carve(nb, n, path, rng, floor_clues, SOLVE_BUDGET, stats)
+		var clues: Array = carve(nb, n, path, rng, floor_clues, SOLVE_BUDGET, stats, w)
 		if _clue_count(clues) > clues_target:
 			reason = "carve_too_dead"
 			_bump(stats, "carve_failures")
 			continue  # 这条路径太死，挖不到目标密度
 		densify(w, n, clues, path, clues_target, rng)
 		# 最终校验：limit=2 完整重证唯一性；超预算视为未证明，保守丢弃
-		var probe: Dictionary = count_solutions(nb, n, clues, 2, SOLVE_BUDGET, stats)
-		stats["final_probe"] = probe.duplicate()
+		var probe: Dictionary = count_solutions(nb, n, clues, 2, SOLVE_BUDGET, stats, w)
 		if int(probe["count"]) != 1 or bool(probe["exhausted"]):
 			reason = "uniqueness_%s" % ("budget" if bool(probe["exhausted"]) else "multi")
 			_bump(stats, "budget_failures" if bool(probe["exhausted"]) else "uniqueness_failures")
@@ -365,14 +251,35 @@ static func generate_level(w: int, h: int, clues_target: int, rng: RandomNumberG
 		solution.fill(0)
 		for k in range(path.size()):
 			solution[int(path[k])] = k + 1
-		stats["failure_reason"] = "success"
-		stats["generation_time_us"] = Time.get_ticks_usec() - t0
-		return {
+		var out: Dictionary = {
 			"id": "gen-%dx%d-%d" % [w, h, Time.get_ticks_usec()],
-			"difficulty": 1,
 			"clues": clues,
 			"solution": solution,
 		}
+		var evaluated: Dictionary = Difficulty.evaluate(out, grid)
+		if not evaluated.is_empty():
+			out.merge(evaluated)
+		if target <= 0:
+			stats["final_probe"] = probe.duplicate()
+			stats["failure_reason"] = "success"
+			stats["generation_time_us"] = Time.get_ticks_usec() - t0
+			return out
+		var tier: int = int(out.get("difficulty", 1))
+		var dist: int = absi(tier - target)
+		candidates += 1
+		stats["candidates"] = candidates
+		if best.is_empty() or dist < best_dist:
+			best = out
+			best_dist = dist
+			stats["final_probe"] = probe.duplicate()
+		if dist == 0 or candidates >= MAX_CANDIDATES:
+			stats["failure_reason"] = "success"
+			stats["generation_time_us"] = Time.get_ticks_usec() - t0
+			return best
+	if not best.is_empty():
+		stats["failure_reason"] = "success"
+		stats["generation_time_us"] = Time.get_ticks_usec() - t0
+		return best
 	push_warning("generate_level %dx%d target=%d 全部 %d 次尝试失败，最后原因: %s"
 		% [w, h, clues_target, MAX_LEVEL_ATTEMPTS, reason])
 	stats["failure_reason"] = reason

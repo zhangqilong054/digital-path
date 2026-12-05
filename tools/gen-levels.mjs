@@ -32,6 +32,10 @@
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  buildGrid, chebOf, countSolutions,
+  loadModel, evaluateLevel, relabelFile,
+} from './difficulty.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OUT = resolve(HERE, '../assets/resources/data/levels.json');
@@ -59,41 +63,7 @@ function shuffle(arr, rng) {
   return arr;
 }
 
-/* -------------------------------------------------------------------- 网格 */
-
-function buildGrid(w, h) {
-  const N = w * h;
-  const nb = new Array(N);
-  const adj = new Uint8Array(N * N);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const c = y * w + x;
-      const list = [];
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (dx === 0 && dy === 0) continue;
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-          const t = ny * w + nx;
-          list.push(t);
-          adj[c * N + t] = 1;
-        }
-      }
-      nb[c] = list;
-    }
-  }
-  return { w, h, N, nb, adj };
-}
-
-function chebOf(grid, a, b) {
-  const { w } = grid;
-  const ax = a % w;
-  const ay = (a - ax) / w;
-  const bx = b % w;
-  const by = (b - bx) / w;
-  return Math.max(Math.abs(ax - bx), Math.abs(ay - by));
-}
+/* 网格与求解内核统一由 tools/difficulty.mjs 提供（buildGrid / chebOf / countSolutions）。 */
 
 /* ------------------------------------------------------- 1) 随机哈密顿路径 */
 
@@ -133,208 +103,7 @@ function randomPath(grid, rng, nodeBudget = 400000) {
   return dfs(1, start) ? Array.from(path) : null;
 }
 
-/* ------------------------------------------------------------ 求解器内核 */
-
-function makeEngine(grid, clueAt) {
-  const { N, nb, adj, w } = grid;
-  const numOf = new Int32Array(N); // 格 → 数字，0 = 空
-  const cellOf = new Int32Array(N + 1).fill(-1); // 数字 → 格
-  const clueCell = new Int32Array(N + 1).fill(-1);
-  let occupied = 0;
-
-  for (let c = 0; c < N; c++) {
-    const v = clueAt[c];
-    if (v) {
-      numOf[c] = v;
-      cellOf[v] = c;
-      clueCell[v] = c;
-      occupied++;
-    }
-  }
-
-  // 预计算格子坐标：feasible 的距离剪枝是每节点热路径，避免重复除法/取模
-  const cellX = new Uint8Array(N);
-  const cellY = new Uint8Array(N);
-  for (let c = 0; c < N; c++) {
-    cellX[c] = c % w;
-    cellY[c] = (c / w) | 0;
-  }
-
-  // 每个 k 后面「真正的线索」列表，flat [cell, value, cell, value, ...]。
-  // 原来 for j=k+1..N 每次扫 100 个数字，其中 30+ 个是空格；这里只扫线索。
-  const laterClues = new Array(N + 2);
-  laterClues[N + 1] = new Int32Array(0);
-  // 后缀和：数字 >= k 的线索个数，供连通性剪枝算 need
-  const laterClueCount = new Int32Array(N + 2);
-  for (let k = N; k >= 1; k--) {
-    laterClueCount[k] = laterClueCount[k + 1] + (clueCell[k] >= 0 ? 1 : 0);
-    const cj = clueCell[k];
-    if (cj < 0) {
-      laterClues[k] = laterClues[k + 1];
-      continue;
-    }
-    const tail = laterClues[k + 1];
-    const merged = new Int32Array(tail.length + 2);
-    merged[0] = cj;
-    merged[1] = k;
-    merged.set(tail, 2);
-    laterClues[k] = merged;
-  }
-
-  const seen = new Int32Array(N);
-  const queue = new Int32Array(N);
-  let stamp = 0;
-
-  function feasible(k, c) {
-    if (numOf[c] !== 0) return false;
-    if (clueAt[c] !== 0 && clueAt[c] !== k) return false;
-    if (k > 1) {
-      const p = cellOf[k - 1];
-      if (p >= 0 && adj[c * N + p] === 0) return false;
-    }
-    if (k < N) {
-      const q = cellOf[k + 1];
-      if (q >= 0 && adj[c * N + q] === 0) return false;
-    }
-    // 剩余步数必须够走到每一条更靠后的线索（只遍历线索，跳过空格）
-    const lc = laterClues[k];
-    const ax = cellX[c];
-    const ay = cellY[c];
-    for (let i = 0; i < lc.length; i += 2) {
-      const cj = lc[i];
-      const j = lc[i + 1];
-      const d = Math.max(Math.abs(ax - cellX[cj]), Math.abs(ay - cellY[cj]));
-      if (d > j - k) return false;
-    }
-    return true;
-  }
-
-  /**
-   * 落子 k 后的连通性必要条件：从当前格 c 出发，沿「空格 + 数字 >= k 的线索格」
-   * 必须能走到所有目标格（所有空格 + 所有数字大于 k 的线索格）。
-   *
-   * 旧版只在空格上做 BFS，等价于禁止路径穿过线索格——这是错误的：
-   * Hidato 路径完全可以经过数字更大的线索格（例如解里 12→13(线索)→14），
-   * 被它挡住的空格仍能由这条路径到达。旧版之所以没暴露，是因为旧生成器
-   * 用同一剪枝生成关卡，自洽而已；CP-SAT 生成的合法关卡会被它误杀。
-   */
-  function connectedAfter(c, k) {
-    stamp++;
-    let head = 0;
-    let tail = 0;
-    let cnt = 0;
-    const passable = (t) => numOf[t] === 0 || numOf[t] > k;
-
-    seen[c] = stamp;
-    queue[tail++] = c;
-    cnt++;
-    while (head < tail) {
-      const u = queue[head++];
-      const list = nb[u];
-      for (let i = 0; i < list.length; i++) {
-        const t = list[i];
-        if (passable(t) && seen[t] !== stamp) {
-          seen[t] = stamp;
-          queue[tail++] = t;
-          cnt++;
-        }
-      }
-    }
-    // 目标集合：当前格 + 所有空格 + 所有数字大于 k 的线索格
-    const need = 1 + (N - occupied) + Math.max(0, laterClueCount[k + 1]);
-    return cnt === need;
-  }
-
-  function place(k, c) {
-    numOf[c] = k;
-    cellOf[k] = c;
-    occupied++;
-  }
-
-  function unplace(k, c) {
-    numOf[c] = 0;
-    cellOf[k] = -1;
-    occupied--;
-  }
-
-  return {
-    numOf,
-    cellOf,
-    clueCell,
-    feasible,
-    connectedAfter,
-    place,
-    unplace,
-    get occupied() {
-      return occupied;
-    },
-  };
-}
-
-/**
- * 解数计数（到 limit 即停）。
- * nodes 只统计「非线索格的尝试次数」——完全被迫的题里它恰好等于空格数，
- * 越大说明越需要试错，可作为难度辅助指标。
- * 附加统计（轻量难度模型 / 未来评价器的原料）：
- *   backtracks    失败分支数（子树没找到解就回退的次数）
- *   maxDepth      搜索达到的最深数字 k
- *   maxBranching  单个节点最多同时尝试的候选数
- */
-function countSolutions(grid, clueAt, limit = 2, nodeBudget = 300000) {
-  const { N, nb } = grid;
-  const eng = makeEngine(grid, clueAt);
-  const { cellOf, clueCell } = eng;
-  let count = 0;
-  let nodes = 0;
-  let solution = null;
-  let stop = false;
-  let backtracks = 0;
-  let maxDepth = 0;
-  let maxBranching = 0;
-
-  const all = [];
-  for (let c = 0; c < N; c++) all.push(c);
-
-  function dfs(k) {
-    // 线索数字已占位：用循环跳过，避免为每个线索多压一层递归栈
-    while (k <= N && cellOf[k] >= 0) k++;
-    if (stop) return true;
-    if (k > N) {
-      count++;
-      if (solution === null) solution = Array.from(eng.numOf);
-      if (count >= limit) stop = true;
-      return true;
-    }
-    if (++nodes > nodeBudget) {
-      stop = true;
-      return true;
-    }
-    if (k > maxDepth) maxDepth = k;
-    // cellOf[k] < 0 时 clueCell[k] 必然也 < 0，无需再判断
-    const cands = k === 1 ? all : nb[cellOf[k - 1]];
-    let placed = 0;
-
-    for (let i = 0; i < cands.length; i++) {
-      const c = cands[i];
-      if (!eng.feasible(k, c)) continue;
-      eng.place(k, c);
-      placed++;
-      if (placed > maxBranching) maxBranching = placed;
-      const found = eng.connectedAfter(c, k) ? dfs(k + 1) : false;
-      eng.unplace(k, c);
-      if (!found) backtracks++;
-      if (stop) return true;
-    }
-    return false;
-  }
-
-  dfs(1);
-  return {
-    count, nodes, solution,
-    hitBudget: stop && count < limit,
-    backtracks, maxDepth, maxBranching,
-  };
-}
+/* 求解内核统一由 tools/difficulty.mjs 提供，避免三份实现漂移。 */
 
 /* --------------------------------------------------------------- 3) 挖空 */
 
@@ -525,6 +294,7 @@ function parseArgs(argv) {
     outPath: DEFAULT_OUT,
     validate: null,
     relabel: null,
+    apply: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -539,9 +309,10 @@ function parseArgs(argv) {
     else if (a === '--out') out.outPath = resolve(process.cwd(), next());
     else if (a === '--validate') out.validate = resolve(process.cwd(), next());
     else if (a === '--relabel') out.relabel = resolve(process.cwd(), next());
+    else if (a === '--apply') out.apply = true;
     else if (a === '--help' || a === '-h') {
       console.log(
-        'node tools/gen-levels.mjs [--w 6] [--h 6] [--seed N] [--per 8] [--easy 20] [--medium 16] [--hard 13] [--out path] [--validate path] [--relabel path]'
+        'node tools/gen-levels.mjs [--w 6] [--h 6] [--seed N] [--per 8] [--easy 20] [--medium 16] [--hard 13] [--out path] [--validate path] [--relabel path [--apply]]'
       );
       process.exit(0);
     } else {
@@ -554,20 +325,8 @@ function parseArgs(argv) {
 
 /* ------------------------------------------------------------ 难度模型 */
 
-/**
- * 轻量难度模型：按试错系数（求解节点数 / 空格数）划分 1-3 档。
- * gf ≈ 1 表示几乎全靠推断（顺），越大说明被迫试错越多（虐）。
- *
- * 阈值 6 / 12 来自对现有 189 关（6×6 静态 + 10×10 池）guessFactor 分布的实测：
- * 组合 p33 ≈ 5.4、p67 ≈ 10.9，取整后新分布 71/62/56，接近均分。
- * 注意：实测显示旧「按线索数分档」的标签与 gf 几乎零相关（9 个旧->新组合均匀分布），
- * 正是审查指出的「难度模型过度依赖线索数量」的数据证据。
- */
-function difficultyOf(guessFactor) {
-  if (guessFactor < 6) return 1;
-  if (guessFactor < 12) return 2;
-  return 3;
-}
+// 难度标签统一由 tools/difficulty.mjs 按 data/difficulty-model.json 计算；
+// guessFactor 仅保留为报告用的辅助指标，不再直接决定档位。
 
 /* ------------------------------------------------------- 生成（可复用） */
 
@@ -577,6 +336,7 @@ function difficultyOf(guessFactor) {
  */
 function generateLevels(args) {
   const grid = buildGrid(args.w, args.h);
+  const model = args.model || loadModel();
   const { N } = grid;
   const tiers = [
     { key: 'easy', label: '易', clues: args.easy },
@@ -650,10 +410,16 @@ function generateLevels(args) {
     for (const m of picked) {
       const sol = new Array(N).fill(0);
       for (let k = 1; k <= N; k++) sol[m.path[k - 1]] = k;
+      const clues = Array.from(m.clueAt);
+      const evaluated = evaluateLevel({ clues }, grid, model);
+      m.difficulty = evaluated.difficulty;
+      m.difficultyScore = evaluated.difficulty_score;
       levels.push({
         id: `np-${args.w}x${args.h}-${tier.key[0]}${String(levels.length - idx + 1).padStart(2, '0')}`,
-        difficulty: difficultyOf(m.guessFactor),
-        clues: Array.from(m.clueAt),
+        difficulty: evaluated.difficulty,
+        difficulty_score: evaluated.difficulty_score,
+        difficulty_model: evaluated.difficulty_model,
+        clues,
         solution: sol,
       });
     }
@@ -674,35 +440,17 @@ function generateLevels(args) {
 /* ------------------------------------------------------- difficulty 重标 */
 
 /**
- * 对已有关卡文件按试错系数重算 difficulty（不改动题面本身）。
- * 重算前逐关完整重证唯一性，解数异常的关保留原值并报错。
+ * 对已有关卡文件按统一难度模型重算 difficulty。
+ * 默认只写 <file>.difficulty.json sidecar；apply=true 才原地修改（显式授权）。
  */
-function relabel(file) {
-  const data = JSON.parse(readFileSync(file, 'utf8'));
-  const grid = buildGrid(data.grid.w, data.grid.h);
-  const { N } = grid;
-  let changed = 0;
-  let skipped = 0;
-  const dist = { 1: 0, 2: 0, 3: 0 };
-
-  for (const lv of data.levels) {
-    const cl = Int32Array.from(lv.clues);
-    const r = countSolutions(grid, cl, 2, 500000);
-    if (r.hitBudget || r.count !== 1) {
-      console.error(`✗ ${lv.id}: 解数异常（${r.count}${r.hitBudget ? '，超预算' : ''}），保留原 difficulty ${lv.difficulty}`);
-      skipped++;
-      dist[lv.difficulty] = (dist[lv.difficulty] || 0) + 1;
-      continue;
-    }
-    const blanks = N - clueCountOf(cl);
-    const d = difficultyOf(r.nodes / Math.max(1, blanks));
-    if (d !== lv.difficulty) changed++;
-    lv.difficulty = d;
-    dist[d]++;
+function relabel(file, apply = false) {
+  const res = relabelFile(file, { apply });
+  if (res.applied) {
+    console.log(`已原地重标 ${file}（--apply 显式授权），分布 ${JSON.stringify(res.dist)}`);
+  } else {
+    console.log(`已写入难度 sidecar ${res.outPath}（原文件未改），分布 ${JSON.stringify(res.dist)}`);
   }
-
-  writeFileSync(file, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  console.log(`已重标 ${file}：变化 ${changed}/${data.levels.length}，跳过 ${skipped}，新分布 ${JSON.stringify(dist)}`);
+  return res;
 }
 
 /* -------------------------------------------------------------------- 主 */
@@ -713,7 +461,7 @@ function main() {
     process.exit(validate(args.validate) ? 0 : 1);
   }
   if (args.relabel) {
-    relabel(args.relabel);
+    relabel(args.relabel, args.apply);
     return;
   }
 
@@ -747,7 +495,7 @@ function main() {
   for (const s of res.stats) {
     const g = s.picked.map((m) => m.guessFactor);
     const dd = { 1: 0, 2: 0, 3: 0 };
-    for (const m of s.picked) dd[difficultyOf(m.guessFactor)]++;
+    for (const m of s.picked) dd[m.difficulty]++;
     console.log(
       `  难度「${s.tier.label}」：${s.picked.length}/${s.attempts} 关，线索 ${s.tier.clues}，试错系数中位 ${median(g).toFixed(2)}，difficulty 分布 ${JSON.stringify(dd)}`
     );
@@ -771,7 +519,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
 export {
   mulberry32, shuffle, buildGrid, chebOf, randomPath,
-  makeEngine, countSolutions, carve, densify,
+  countSolutions, carve, densify,
   renderAscii, median, clueCountOf, validate, parseArgs,
-  difficultyOf, generateLevels, relabel,
+  generateLevels, relabel, loadModel, evaluateLevel, relabelFile,
 };

@@ -23,13 +23,16 @@ var _stop: bool = false
 var _w: int = 10
 var _h: int = 10
 var _clues_target: int = 60
+var _target_difficulty: int = 0
 var _generated: int = 0
 
 
-func setup(w: int, h: int, clues_target: int, backlog: Array) -> void:
+## target_difficulty > 0 时后台生成会评估多个候选并挑最接近目标档位的棋盘。
+func setup(w: int, h: int, clues_target: int, backlog: Array, target_difficulty: int = 0) -> void:
 	_w = w
 	_h = h
 	_clues_target = clues_target
+	_target_difficulty = target_difficulty
 	_backlog = backlog.duplicate()
 	_backlog.shuffle()
 	_fill_from_backlog()
@@ -129,7 +132,7 @@ func _maybe_start_worker() -> void:
 func _worker() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var lv: Dictionary = Generator.generate_level(_w, _h, _clues_target, rng)
+	var lv: Dictionary = Generator.generate_level(_w, _h, _clues_target, rng, {}, _target_difficulty)
 	if _stop or lv.is_empty():
 		return
 	_mutex.lock()

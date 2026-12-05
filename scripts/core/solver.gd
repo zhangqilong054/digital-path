@@ -1,0 +1,202 @@
+## 唯一解 / 搜索统计内核（纯逻辑，不依赖引擎节点）
+##
+## 从 generator.gd 抽出，供生成器、难度评价器和回归脚本共用同一套搜索口径。
+## 统计字段与 tools/difficulty.mjs 的 countSolutions 保持同口径：
+##   nodes        所有搜索层数（含线索层）
+##   trial_nodes  只统计非线索格的尝试次数，gf = trial_nodes / 空格数
+##   backtracks   失败分支数
+##   max_depth    搜索到的最深数字
+##   max_branching 单节点最大候选数
+
+extends RefCounted
+
+const DEFAULT_BUDGET := 300000
+
+
+## 返回 { count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes }
+## 预算耗尽时 count 不可信，调用方应按「未证明」保守处理。
+static func count_solutions(nb: Array, n: int, clue_at: Array, limit: int = 2, budget: int = DEFAULT_BUDGET, stats: Dictionary = {}, w: int = 0) -> Dictionary:
+	var num_of: Array = []
+	num_of.resize(n)
+	num_of.fill(0)
+	var cell_of: Array = []
+	cell_of.resize(n + 1)
+	cell_of.fill(-1)
+	for c in range(n):
+		var v: int = int(clue_at[c])
+		if v <= 0:
+			continue
+		if cell_of[v] != -1:
+			var bad: Dictionary = {"count": 0, "nodes": 0, "exhausted": false,
+				"backtracks": 0, "max_depth": 0, "max_branching": 0, "trial_nodes": 0}
+			note_solve(stats, bad)
+			return bad
+		cell_of[v] = c
+		num_of[c] = v
+	# 距离剪枝需要棋盘宽度；方阵可自动推断，非方阵由调用方显式传入。
+	var width: int = w
+	if width <= 0:
+		width = int(round(sqrt(float(n))))
+	if width <= 0 or width * width != n:
+		width = 0
+	var state: Array = [0, 0, false, 0, 0, 0, 0]  # count, nodes, exhausted, backtracks, max_depth, max_branching, trial_nodes
+	var conn: Dictionary = build_conn_state(n, clue_at, num_of, width)
+	solve_dfs(2, n, nb, num_of, cell_of, limit, state, budget, conn)
+	var res: Dictionary = {"count": state[0], "nodes": state[1], "exhausted": state[2],
+		"backtracks": state[3], "max_depth": state[4], "max_branching": state[5],
+		"trial_nodes": state[6]}
+	note_solve(stats, res)
+	return res
+
+
+## 实验统计专用：不消耗随机数，也不改变求解流程。
+static func note_solve(stats: Dictionary, res: Dictionary) -> void:
+	if stats.is_empty():
+		return
+	stats["solver_calls"] = int(stats.get("solver_calls", 0)) + 1
+	stats["solver_nodes_total"] = int(stats.get("solver_nodes_total", 0)) + int(res["nodes"])
+
+
+## 连通性剪枝状态：later[k] = 数字 >= k 的线索个数；seen/queue 为 BFS 复用缓冲。
+## later_cells[k] 为数字 > k 的线索 [格, 数字] 列表，用于与 Node 版一致的剩余距离剪枝。
+static func build_conn_state(n: int, clue_at: Array, _num_of: Array, w: int = 0) -> Dictionary:
+	if w <= 0:
+		w = int(round(sqrt(float(n))))
+		if w <= 0 or w * w != n:
+			w = 0
+	var later: Array = []
+	later.resize(n + 2)
+	later[n + 1] = 0
+	var is_clue: Array = []
+	is_clue.resize(n + 1)
+	is_clue.fill(false)
+	var cell_of: Array = []
+	cell_of.resize(n + 1)
+	cell_of.fill(-1)
+	for c in range(n):
+		var v: int = int(clue_at[c])
+		if v > 0 and v <= n:
+			is_clue[v] = true
+			cell_of[v] = c
+	for k in range(n, 0, -1):
+		later[k] = int(later[k + 1]) + (1 if is_clue[k] else 0)
+	var later_cells: Array = []
+	if w > 0:
+		later_cells.resize(n + 2)
+		later_cells[n] = []
+		later_cells[n + 1] = []
+		for k in range(n - 1, 0, -1):
+			var arr: Array = (later_cells[k + 1] as Array).duplicate()
+			if cell_of[k + 1] != -1:
+				arr.append([cell_of[k + 1], k + 1])
+			later_cells[k] = arr
+		later_cells[0] = later_cells[1]
+	var seen: Array = []
+	seen.resize(n)
+	seen.fill(0)
+	var queue: Array = []
+	queue.resize(n)
+	return {"later": later, "later_cells": later_cells, "w": w,
+		"seen": seen, "queue": queue, "stamp": 0}
+
+
+## 落子 k 在 c 后的连通性必要条件（与 tools/gen-levels.mjs:connectedAfter 同口径）：
+## 从 c 出发沿「空格 + 数字 > k 的已占格」BFS，必须能到达
+## 「当前格 + 所有空格 + 数字 > k 的线索格」。
+static func connected_after(c: int, k: int, n: int, nb: Array, num_of: Array, conn: Dictionary) -> bool:
+	conn["stamp"] = int(conn["stamp"]) + 1
+	var stamp: int = int(conn["stamp"])
+	var seen: Array = conn["seen"]
+	var queue: Array = conn["queue"]
+	var head: int = 0
+	var tail: int = 0
+	var cnt: int = 0
+	seen[c] = stamp
+	queue[tail] = c
+	tail += 1
+	cnt += 1
+	while head < tail:
+		var u: int = int(queue[head])
+		head += 1
+		for t in nb[u]:
+			var nv: int = int(num_of[t])
+			if (nv == 0 or nv > k) and int(seen[t]) != stamp:
+				seen[t] = stamp
+				queue[tail] = t
+				tail += 1
+				cnt += 1
+	var occupied_now: int = 0
+	for v in num_of:
+		if int(v) != 0:
+			occupied_now += 1
+	var empty: int = n - occupied_now
+	var need: int = 1 + empty + maxi(0, int(conn["later"][k + 1]))
+	return cnt == need
+
+
+## 与 Node 版 feasible 一致的候选剪枝：下一线索必须相邻，剩余步数必须够走到所有更靠后的线索。
+## conn 为空时只保留邻接约束（供分布回归的「关闭剪枝」对照组使用）。
+static func candidate_ok(c: int, k: int, n: int, nb: Array, cell_of: Array, conn: Dictionary) -> bool:
+	if k < n:
+		var q: int = int(cell_of[k + 1])
+		if q != -1 and not (q in nb[c]):
+			return false
+	if conn.is_empty():
+		return true
+	var later_cells: Array = conn.get("later_cells", [])
+	var w: int = int(conn.get("w", 0))
+	if later_cells.is_empty() or w <= 0:
+		return true
+	var cx: int = c % w
+	var cy: int = floori(float(c) / float(w))
+	for pair in later_cells[k]:
+		var cj: int = int(pair[0])
+		var j: int = int(pair[1])
+		var d: int = maxi(absi(cx - cj % w), absi(cy - floori(float(cj) / float(w))))
+		if d > j - k:
+			return false
+	return true
+
+
+## 返回 true 表示「停止搜索」（达到 limit / 预算耗尽 / 提前截断），false 表示继续。
+static func solve_dfs(k: int, n: int, nb: Array, num_of: Array, cell_of: Array, limit: int, state: Array, budget: int, conn: Dictionary = {}) -> bool:
+	if state[0] >= limit:
+		return true
+	if state[1] > budget:
+		state[2] = true
+		return true
+	if k > n:
+		state[0] += 1
+		return state[0] >= limit
+	state[1] += 1
+	if k > int(state[4]):
+		state[4] = k
+	var prev: int = cell_of[k - 1]
+	if prev == -1:
+		return false
+	var fixed: int = cell_of[k]
+	if fixed != -1:
+		if not (fixed in nb[prev]):
+			return false
+		return solve_dfs(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn)
+	state[6] += 1  # 与 Node 版 nodes 同口径：一次非线索格尝试
+	var placed: int = 0
+	for nx in nb[prev]:
+		if num_of[nx] != 0:
+			continue
+		if not candidate_ok(nx, k, n, nb, cell_of, conn):
+			continue
+		cell_of[k] = nx
+		num_of[nx] = k
+		placed += 1
+		if placed > int(state[5]):
+			state[5] = placed
+		var before: int = int(state[0])
+		var ok: bool = conn.is_empty() or connected_after(nx, k, n, nb, num_of, conn)
+		if ok and solve_dfs(k + 1, n, nb, num_of, cell_of, limit, state, budget, conn):
+			return true
+		if int(state[0]) == before:
+			state[3] += 1  # 子树没找到解：记一次失败分支
+		cell_of[k] = -1
+		num_of[nx] = 0
+	return false

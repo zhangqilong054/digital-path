@@ -5,6 +5,15 @@
 gf 定义：`trial_nodes_final / (100 - clue_count)`，与 `tools/gen-levels.mjs` 的 `nodes` 同口径
 状态：**仅离线分析。本轮未执行 4/8 的 `--relabel`；`data/*.json` 保持 2026-12-04 的 6/12 口径标签（static 3/15/6、pool 68/47/50），本轮未再改动。**
 
+> **后续更新（2026-12-05 17:35）**：本文的 4/8 方案**已被取代，未落地**。另一路工作流在同一天把难度模型整体升级为
+> `difficulty-v1` 契约（`data/difficulty-model.json`）：`score = 0.7·z(log_gf) + 0.3·z(stuck_ratio)`，
+> 阈值取 baseline_003 score 的 p33/p67（-0.4065 / 0.0849），并用 `tools/calibrate-difficulty.mjs` 校准。
+> 随后 `data/levels.json` 与 `data/levels-pool.json` 已用 `node tools/difficulty.mjs --relabel <file> --apply` 原地重标，
+> 分布变为 static 1/8/15、pool 29/36/100（旧 3/15/6、68/47/50），189 关 validate 全过、Godot 三套回归全绿。
+> 本文保留作为「单指标 gf 阈值」路线的决策记录；当前生效口径以 `data/difficulty-model.json` 与 README 为准。
+> 遗留：新阈值取自 GDScript 新基线，两份 data 出自 Node 旧生成器，档3 占比偏高属跨生成器分布偏移，
+> 三星目标时间 150/240/330s 未改，待玩家体感数据验证。
+
 ## 1. 为什么要重校准
 
 README 现状阈值 `gf < 6 → 1，< 12 → 2，其余 → 3` 来自 Node 版旧分布（约 189 关）。

@@ -26,7 +26,9 @@
 |---|---|---|
 | `assets/scripts/core/board.ts` | `scripts/core/board.gd` | 落子状态机、边、连线段、钥匙锁、提示、星级、存档、冲突检测 |
 | `assets/scripts/core/levels.ts` | `scripts/core/levels.gd` | 关卡包结构校验（严格整数、解路径连续性、钥匙锁序，release 安全失败） |
-| `tools/gen-levels.mjs` | `tools/gen-levels.mjs` | 离线关卡生成器（从回收站恢复），扩池用；含试错系数难度模型与 `--relabel` |
+| `tools/gen-levels.mjs` | `tools/gen-levels.mjs` | 离线关卡生成器（从回收站恢复），扩池用；难度打标统一委托 `tools/difficulty.mjs` |
+| — | `tools/difficulty.mjs` | 离线难度评价器：DFS + 逻辑求解器 + 配置 + sidecar 重标 |
+| — | `scripts/core/difficulty.gd` | 运行时唯一难度评价入口（与 Node/Python 同口径） |
 | `tools/gen-levels-cpsat.py` | `tools/gen-levels-cpsat.py` | CP-SAT 生成器（需 ortools），生成低线索难关 |
 | — | `scripts/core/generator.gd` | 运行时生成器（移植 mjs 算法），后台线程用 |
 | — | `scripts/core/level_pool.gd` | 5 张棋盘池：取一张补一张，后台生成兜底 |
@@ -39,7 +41,7 @@
 | `assets/scripts/ui/EmbeddedIcons.ts` | 已移除 | Godot 直接导入 PNG，不再需要 base64 内嵌与矢量兜底 |
 | `assets/scripts/game/GameController.ts` | `scripts/game_controller.gd` | 输入状态机 + 关卡调度 |
 | `assets/scripts/platform/*` | `scripts/platform.gd` | 单文件适配层：存档 / 音乐 / 音效 / 震动 + 三项设置持久化 |
-| `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关；2026-12-04 按试错系数重标 difficulty |
+| `assets/resources/data/levels.json` | `data/levels.json` | 原样复制，24 关；difficulty 已于 2026-12-05 用 `difficulty-v1` 原地重标（新分布 1/8/15） |
 | `assets/resources/textures/*.png` | `assets/textures/*.png` | 原样复制，Godot 自动导入 |
 
 新增 `scripts/ui/theme.gd`（暖纸色板 / 中文字体 / 圆角与居中文字辅助）、`scripts/ui/backdrop.gd`（背景）、
@@ -101,15 +103,24 @@ Web 版用 WebAudio 振荡器合成 6 种短音；Godot 版改为运行时生成
 
 离线工具 `tools/gen-levels.mjs`（零依赖 Node）与 `tools/gen-levels-cpsat.py`（OR-Tools CP-SAT，需 `ortools`）
 用于扩池或难关生成；`node tools/gen-levels.mjs --validate data/levels.json` 可校验任意关卡包，
-`--relabel <file>` 按试错系数重算 difficulty（重标前逐关完整重证唯一性）。
+`node tools/difficulty.mjs --relabel <file>` 按统一模型重算 difficulty，默认写 `<file>.difficulty.json` sidecar，
+只有显式加 `--apply` 才原地修改（建议先 `--validate` 确认唯一解）。
 
 ### 3.8 难度模型
-`difficulty`（1-3）只影响三星目标时间（150/240/330s）。模型按**试错系数**
-gf = 求解节点数 / 空格数划分：gf < 6 → 1，gf < 12 → 2，其余 → 3（阈值取现有 189 关实测分布的 p33/p67 分位校准）。
-实测证明旧「按线索数分档」的标签与 gf 几乎零相关（旧→新迁移矩阵在 9 个组合里均匀分布），
-2026-12-04 已对两份数据执行 `--relabel`：static 变化 14/24（新分布 3/15/6），pool 变化 113/165（新分布 68/47/50）。
-运行时生成的关卡保持普通档 1 不打标（动态关无法人工校准）。求解器同时输出 backtracks / maxDepth / maxBranching
-作为未来完整难度评价器的原料；`tools/stats-levels.mjs` 可批量观察生成成功率与难度分布。
+`difficulty`（1-3）只影响三星目标时间（150/240/330s）。唯一契约是 `data/difficulty-model.json`：
+
+- `gf`：identity / rot180 / flip_h / flip_v 四个对称变换下 DFS 的 `trial_nodes / 空格数` 中位数，取 `log1p`；
+  预算耗尽 marks `censored`，直接落 3 档。
+- `logic`：逻辑求解器的 `stuck_ratio = stuck_remaining / n`。
+- `score = 0.7 * z(log_gf) + 0.3 * z(stuck_ratio)`；均值/标准差、权重、`tier1_max`/`tier3_min` 全在配置里。
+- 阈值由 `tools/calibrate-difficulty.mjs` 用 `baseline_003`（300 关）的 score p33/p67 校准；当前分布 99/102/99。
+
+实现入口：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`、
+Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tools/difficulty_golden.json`
+固定 Node 特征，`verify_difficulty.gd` 与 `verify_parity.py` 做三方一致性断言。
+
+运行时生成的关卡现在会真实打标（不再是恒为 1），并通过可选 `target_difficulty` 做多候选选择。
+`data/levels.json` 与 `data/levels-pool.json` 仍是 2026-12-04 的旧标签，本轮未原地重标。
 
 ### 3.9 特殊关编号映射
 第 5 的倍数关启用特殊规则，**玩法逻辑不变**（内部仍按 1~N 连线，生成器 / 求解器 / 钥匙锁零改动），
@@ -148,7 +159,7 @@ gf = 求解节点数 / 空格数划分：gf < 6 → 1，gf < 12 → 2，其余 �
 | 音乐 / 音效 / 震动三个开关 + 重新开始 / 退出关卡 | 已实现（桌面 PCM） |
 | 特殊关：第 5 的倍数关等差 / 倍数显示映射，逻辑层零改动 | 已实现 |
 | `--level` / `--board` / `--debug` 调试参数 | 已实现 |
-| 难度按试错系数打标（gf < 6 / < 12 / 其余） | 已实现（离线 + 数据重标；运行时保持普通档） |
+| 统一难度模型（对称平均 gf + 逻辑特征 + 配置阈值） | 已实现（运行时真实打标；Node/Python 一致性回归） |
 
 **与原作的差异**：
 - 取消固定关卡与选关：每次开始随机抽一关内容，不保存进度、不保存棋盘；关卡号只是局数计数，顺序递增。
@@ -190,9 +201,12 @@ node tools/stats-levels.mjs --seeds 10 --per 8               # 多种子生成�
 
 - [ ] 微信小游戏 / 抖音小游戏导出适配（`platform.gd` 替换实现 + 平台 UI 差异）。
 - [ ] 首包体积测量并回填工作区 `AGENTS.md` 的资源预算表。
-- [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；验证重标后的三档 difficulty（试错系数分档）是否对应合理的 150/240/330s 三星目标。
-- [ ] 试错系数阈值（6 / 12）仅在现有棋盘规模与线索密度下校准，扩大棋盘或降低线索密度时需用 `stats-levels.mjs` 重新校准。
-- [ ] 连通性剪枝 + 洗牌修复后，新分布下 6/12 分档过宽松（`baseline_003`：gf 中位 5.75，<6 占 51%、<12 占 80%）。
-      需用 `stats-levels.mjs` 结合真人体感重校准（可考虑 4/8），确定后再执行 `--relabel`；当前数据仍为 6/12 口径（static 3/15/6、pool 68/47/50），4/8 未落地。
+- [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；验证新三档 difficulty 是否对应合理的 150/240/330s 三星目标。
+- [ ] 更换基线或棋盘尺寸后，重跑 `node tools/calibrate-difficulty.mjs` 并重新生成 `tools/difficulty_golden.json`；
+      当前归一化只覆盖 10×10、60 线索分布。
+- [ ] `levels.json` / `levels-pool.json` 已于 2026-12-05 用 `difficulty-v1` 原地重标（static 1/8/15、pool 29/36/100）；
+      但模型阈值取自 GDScript 新基线，这两份 data 出自 Node 旧生成器，档3 占比偏高属跨生成器分布偏移，
+      待玩家体感数据验证后再决定是否重新校准或改用新生成器产出的关卡池。
 - [ ] P1 逻辑求解器判据 ρ ≤ −0.3 未达（实测 0.0534）：逻辑可解与 DFS 搜索节点在本数据集近似正交，
-      判据假设不成立。后续应以玩家数据校准难度，而非用搜索节点数硬凑。详见 `experiments/reports/p1-p2-report.md`。
+      因此 `stuck_ratio` 只作为 0.3 权重的次要特征，不再单独承担难度判据；最终仍应以玩家数据校准。
+      详见 `experiments/reports/p1-p2-report.md`。

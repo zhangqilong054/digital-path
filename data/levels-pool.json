@@ -213,11 +213,13 @@
         49,
         50,
         51
-      ]
+      ],
+      "difficulty_score": -0.6936469064139431,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e02",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         74,
@@ -421,7 +423,9 @@
         34,
         32,
         31
-      ]
+      ],
+      "difficulty_score": 0.9381019683326468,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e03",
@@ -629,11 +633,13 @@
         9,
         10,
         11
-      ]
+      ],
+      "difficulty_score": 1.1617616717090438,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e04",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         22,
         21,
@@ -837,7 +843,9 @@
         68,
         67,
         66
-      ]
+      ],
+      "difficulty_score": -0.2608115347206248,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e05",
@@ -1045,7 +1053,9 @@
         59,
         60,
         61
-      ]
+      ],
+      "difficulty_score": -0.8973155246504679,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e06",
@@ -1253,11 +1263,13 @@
         26,
         27,
         28
-      ]
+      ],
+      "difficulty_score": -0.14920982429649574,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e07",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         11,
@@ -1461,11 +1473,13 @@
         42,
         43,
         44
-      ]
+      ],
+      "difficulty_score": 0.17307026921542734,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e08",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         0,
@@ -1669,11 +1683,13 @@
         46,
         47,
         48
-      ]
+      ],
+      "difficulty_score": -0.23488092544752498,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e09",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         93,
         0,
@@ -1877,7 +1893,9 @@
         53,
         46,
         45
-      ]
+      ],
+      "difficulty_score": -0.1584440158063096,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e10",
@@ -2085,7 +2103,9 @@
         21,
         22,
         23
-      ]
+      ],
+      "difficulty_score": -0.8200495820936765,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e11",
@@ -2293,7 +2313,9 @@
         85,
         96,
         95
-      ]
+      ],
+      "difficulty_score": -0.6075114838581559,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e12",
@@ -2501,7 +2523,9 @@
         29,
         30,
         31
-      ]
+      ],
+      "difficulty_score": 1.8287725330555333,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e13",
@@ -2709,11 +2733,13 @@
         58,
         57,
         56
-      ]
+      ],
+      "difficulty_score": 1.8959561685436284,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e14",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         44,
         0,
@@ -2917,7 +2943,9 @@
         7,
         3,
         4
-      ]
+      ],
+      "difficulty_score": 0.6246650664485471,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e15",
@@ -3125,7 +3153,9 @@
         82,
         83,
         84
-      ]
+      ],
+      "difficulty_score": -0.6780272671459657,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e16",
@@ -3333,11 +3363,13 @@
         8,
         7,
         6
-      ]
+      ],
+      "difficulty_score": -0.8912067346052621,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e17",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         1,
@@ -3541,11 +3573,13 @@
         33,
         34,
         35
-      ]
+      ],
+      "difficulty_score": -0.3067127279986698,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e18",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         1,
         0,
@@ -3749,7 +3783,9 @@
         65,
         63,
         62
-      ]
+      ],
+      "difficulty_score": 0.014072914262507563,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e19",
@@ -3957,7 +3993,9 @@
         29,
         30,
         31
-      ]
+      ],
+      "difficulty_score": -0.8610847423690547,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e20",
@@ -4165,11 +4203,13 @@
         67,
         68,
         69
-      ]
+      ],
+      "difficulty_score": -0.5427984512917153,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e21",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         0,
@@ -4373,7 +4413,9 @@
         14,
         15,
         16
-      ]
+      ],
+      "difficulty_score": -0.3623892917557916,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e22",
@@ -4581,7 +4623,9 @@
         97,
         96,
         94
-      ]
+      ],
+      "difficulty_score": -0.752574658869029,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e23",
@@ -4789,7 +4833,9 @@
         51,
         55,
         56
-      ]
+      ],
+      "difficulty_score": -0.4205490553236315,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e24",
@@ -4997,11 +5043,13 @@
         91,
         97,
         99
-      ]
+      ],
+      "difficulty_score": -0.14576405137995224,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e25",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -5205,7 +5253,9 @@
         43,
         44,
         45
-      ]
+      ],
+      "difficulty_score": 0.710132859889204,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e26",
@@ -5413,7 +5463,9 @@
         32,
         33,
         34
-      ]
+      ],
+      "difficulty_score": -0.6936469064139431,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e27",
@@ -5621,11 +5673,13 @@
         5,
         6,
         7
-      ]
+      ],
+      "difficulty_score": -0.5359638775020777,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e28",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         63,
         62,
@@ -5829,7 +5883,9 @@
         17,
         19,
         20
-      ]
+      ],
+      "difficulty_score": 0.13647039356257532,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e29",
@@ -6037,11 +6093,13 @@
         38,
         39,
         40
-      ]
+      ],
+      "difficulty_score": 0.0665411612121265,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e30",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         10,
         0,
@@ -6245,7 +6303,9 @@
         67,
         68,
         69
-      ]
+      ],
+      "difficulty_score": 0.6513740812362934,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e31",
@@ -6453,11 +6513,13 @@
         15,
         16,
         17
-      ]
+      ],
+      "difficulty_score": 3.060732945290152,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e32",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         57,
         58,
@@ -6661,7 +6723,9 @@
         14,
         15,
         16
-      ]
+      ],
+      "difficulty_score": 0.7914149459799794,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e33",
@@ -6869,11 +6933,13 @@
         4,
         3,
         1
-      ]
+      ],
+      "difficulty_score": 1.0310074974694206,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e34",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         29,
         30,
@@ -7077,7 +7143,9 @@
         9,
         7,
         6
-      ]
+      ],
+      "difficulty_score": 1.4199513883981423,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e35",
@@ -7285,11 +7353,13 @@
         21,
         20,
         19
-      ]
+      ],
+      "difficulty_score": 1.2661793348431232,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e36",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         29,
         0,
@@ -7493,11 +7563,13 @@
         6,
         5,
         3
-      ]
+      ],
+      "difficulty_score": 0.5632700953375528,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e37",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         84,
         85,
@@ -7701,7 +7773,9 @@
         15,
         13,
         12
-      ]
+      ],
+      "difficulty_score": 0.17033935584256993,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e38",
@@ -7909,11 +7983,13 @@
         21,
         19,
         18
-      ]
+      ],
+      "difficulty_score": -0.1526647250989757,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e39",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         85,
         86,
@@ -8117,11 +8193,13 @@
         18,
         19,
         20
-      ]
+      ],
+      "difficulty_score": 0.6992080218992834,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e40",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         48,
@@ -8325,11 +8403,13 @@
         22,
         21,
         20
-      ]
+      ],
+      "difficulty_score": 0.36705642384050874,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e41",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         63,
         0,
@@ -8533,7 +8613,9 @@
         18,
         19,
         20
-      ]
+      ],
+      "difficulty_score": 0.7969910439444154,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e42",
@@ -8741,7 +8823,9 @@
         32,
         33,
         34
-      ]
+      ],
+      "difficulty_score": 1.5234516876628872,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e43",
@@ -8949,7 +9033,9 @@
         66,
         67,
         68
-      ]
+      ],
+      "difficulty_score": 2.0505996490011356,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e44",
@@ -9157,11 +9243,13 @@
         40,
         39,
         38
-      ]
+      ],
+      "difficulty_score": 0.5577816886793331,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e45",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -9365,7 +9453,9 @@
         7,
         5,
         4
-      ]
+      ],
+      "difficulty_score": 0.28419219299335685,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e46",
@@ -9573,11 +9663,13 @@
         6,
         1,
         2
-      ]
+      ],
+      "difficulty_score": 1.190170335506608,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e47",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         75,
         74,
@@ -9781,11 +9873,13 @@
         1,
         18,
         19
-      ]
+      ],
+      "difficulty_score": 1.5271795357769613,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e48",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         21,
         22,
@@ -9989,7 +10083,9 @@
         4,
         3,
         2
-      ]
+      ],
+      "difficulty_score": 0.28419219299335685,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e49",
@@ -10197,7 +10293,9 @@
         5,
         4,
         3
-      ]
+      ],
+      "difficulty_score": 1.7536326708448207,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e50",
@@ -10405,7 +10503,9 @@
         21,
         19,
         18
-      ]
+      ],
+      "difficulty_score": 2.4726813135567802,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e51",
@@ -10613,7 +10713,9 @@
         61,
         59,
         58
-      ]
+      ],
+      "difficulty_score": 4.414892139457305,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e52",
@@ -10821,7 +10923,9 @@
         51,
         52,
         53
-      ]
+      ],
+      "difficulty_score": 1.8799660270066636,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e53",
@@ -11029,7 +11133,9 @@
         38,
         39,
         40
-      ]
+      ],
+      "difficulty_score": 1.7252524088819086,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e54",
@@ -11237,7 +11343,9 @@
         2,
         3,
         4
-      ]
+      ],
+      "difficulty_score": 1.5061835029919735,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-e55",
@@ -11445,7 +11553,9 @@
         54,
         55,
         56
-      ]
+      ],
+      "difficulty_score": 3.899340906956073,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m01",
@@ -11653,7 +11763,9 @@
         51,
         52,
         53
-      ]
+      ],
+      "difficulty_score": -0.794260386871292,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m02",
@@ -11861,11 +11973,13 @@
         2,
         3,
         4
-      ]
+      ],
+      "difficulty_score": -0.9991603609374199,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m03",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -12069,11 +12183,13 @@
         5,
         8,
         9
-      ]
+      ],
+      "difficulty_score": 0.24271911585220626,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m04",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -12277,7 +12393,9 @@
         73,
         71,
         70
-      ]
+      ],
+      "difficulty_score": 0.1500550768501948,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m05",
@@ -12485,7 +12603,9 @@
         36,
         37,
         38
-      ]
+      ],
+      "difficulty_score": 2.5365203195791213,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m06",
@@ -12693,11 +12813,13 @@
         42,
         37,
         36
-      ]
+      ],
+      "difficulty_score": -0.8012162662407454,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m07",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         40,
         41,
@@ -12901,11 +13023,13 @@
         11,
         9,
         8
-      ]
+      ],
+      "difficulty_score": -0.3663725104515959,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m08",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         32,
@@ -13109,7 +13233,9 @@
         69,
         68,
         67
-      ]
+      ],
+      "difficulty_score": 1.4792818419659768,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m09",
@@ -13317,11 +13443,13 @@
         40,
         41,
         42
-      ]
+      ],
+      "difficulty_score": 1.2139415951983337,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m10",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         0,
@@ -13525,7 +13653,9 @@
         83,
         98,
         99
-      ]
+      ],
+      "difficulty_score": -0.11286767754053828,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m11",
@@ -13733,11 +13863,13 @@
         17,
         18,
         19
-      ]
+      ],
+      "difficulty_score": -0.043224692646061574,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m12",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         12,
@@ -13941,11 +14073,13 @@
         31,
         32,
         33
-      ]
+      ],
+      "difficulty_score": 0.03100687957153936,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m13",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         18,
         0,
@@ -14149,7 +14283,9 @@
         82,
         81,
         80
-      ]
+      ],
+      "difficulty_score": -0.1294174114564894,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m14",
@@ -14357,11 +14493,13 @@
         19,
         18,
         17
-      ]
+      ],
+      "difficulty_score": -0.45421486225678875,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m15",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         31,
         0,
@@ -14565,11 +14703,13 @@
         48,
         47,
         46
-      ]
+      ],
+      "difficulty_score": 0.18341233319134986,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m16",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         51,
@@ -14773,11 +14913,13 @@
         9,
         10,
         11
-      ]
+      ],
+      "difficulty_score": -0.1493553080134384,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m17",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         51,
@@ -14981,7 +15123,9 @@
         22,
         21,
         20
-      ]
+      ],
+      "difficulty_score": -0.0611089060393617,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m18",
@@ -15189,11 +15333,13 @@
         5,
         8,
         9
-      ]
+      ],
+      "difficulty_score": -0.7041649012432999,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m19",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         87,
         0,
@@ -15397,11 +15543,13 @@
         24,
         22,
         21
-      ]
+      ],
+      "difficulty_score": -0.2928211475028273,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m20",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         69,
@@ -15605,11 +15753,13 @@
         39,
         45,
         46
-      ]
+      ],
+      "difficulty_score": 0.8287297200883652,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m21",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         29,
         30,
@@ -15813,7 +15963,9 @@
         53,
         52,
         51
-      ]
+      ],
+      "difficulty_score": 1.1828005891534978,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m22",
@@ -16021,11 +16173,13 @@
         75,
         73,
         72
-      ]
+      ],
+      "difficulty_score": 1.6744478464828008,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m23",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         6,
         0,
@@ -16229,11 +16383,13 @@
         33,
         34,
         35
-      ]
+      ],
+      "difficulty_score": 0.8428506695957599,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m24",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -16437,11 +16593,13 @@
         27,
         25,
         24
-      ]
+      ],
+      "difficulty_score": 0.3291727391336109,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m25",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         81,
         80,
@@ -16645,11 +16803,13 @@
         24,
         25,
         26
-      ]
+      ],
+      "difficulty_score": 0.4471291945424213,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m26",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         66,
         0,
@@ -16853,11 +17013,13 @@
         3,
         4,
         5
-      ]
+      ],
+      "difficulty_score": 0.49514767552137784,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m27",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         56,
         57,
@@ -17061,7 +17223,9 @@
         30,
         28,
         27
-      ]
+      ],
+      "difficulty_score": 0.44028015292749534,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m28",
@@ -17269,11 +17433,13 @@
         34,
         33,
         32
-      ]
+      ],
+      "difficulty_score": -0.036878089901967004,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m29",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         78,
@@ -17477,11 +17643,13 @@
         4,
         5,
         6
-      ]
+      ],
+      "difficulty_score": -0.2840750364736635,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m30",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         24,
@@ -17685,11 +17853,13 @@
         45,
         46,
         47
-      ]
+      ],
+      "difficulty_score": 0.23669051587870377,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m31",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         78,
@@ -17893,7 +18063,9 @@
         25,
         23,
         22
-      ]
+      ],
+      "difficulty_score": -0.39114500787550377,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m32",
@@ -18101,7 +18273,9 @@
         58,
         57,
         56
-      ]
+      ],
+      "difficulty_score": 1.745230601162973,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m33",
@@ -18309,11 +18483,13 @@
         40,
         41,
         42
-      ]
+      ],
+      "difficulty_score": 0.7770460590733251,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m34",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         70,
         69,
@@ -18517,11 +18693,13 @@
         36,
         37,
         38
-      ]
+      ],
+      "difficulty_score": -0.32632549293152524,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m35",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -18725,11 +18903,13 @@
         27,
         26,
         25
-      ]
+      ],
+      "difficulty_score": 1.1561633412599264,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m36",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         39,
@@ -18933,11 +19113,13 @@
         8,
         7,
         5
-      ]
+      ],
+      "difficulty_score": 0.2290097151170974,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m37",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         66,
         0,
@@ -19141,11 +19323,13 @@
         19,
         18,
         17
-      ]
+      ],
+      "difficulty_score": 0.008829436313705627,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m38",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         44,
@@ -19349,7 +19533,9 @@
         93,
         91,
         90
-      ]
+      ],
+      "difficulty_score": 1.744028711709845,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m39",
@@ -19557,11 +19743,13 @@
         33,
         31,
         30
-      ]
+      ],
+      "difficulty_score": 3.3069916922003437,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m40",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         20,
         0,
@@ -19765,11 +19953,13 @@
         51,
         52,
         53
-      ]
+      ],
+      "difficulty_score": 1.0182856405414742,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m41",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         69,
         0,
@@ -19973,11 +20163,13 @@
         11,
         12,
         13
-      ]
+      ],
+      "difficulty_score": 1.165380358979114,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m42",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         41,
         40,
@@ -20181,11 +20373,13 @@
         2,
         3,
         4
-      ]
+      ],
+      "difficulty_score": 0.6411817302020795,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m43",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         69,
         70,
@@ -20389,7 +20583,9 @@
         29,
         30,
         31
-      ]
+      ],
+      "difficulty_score": 0.965715315470697,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m44",
@@ -20597,7 +20793,9 @@
         6,
         7,
         8
-      ]
+      ],
+      "difficulty_score": 1.2498419874385618,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m45",
@@ -20805,7 +21003,9 @@
         67,
         77,
         78
-      ]
+      ],
+      "difficulty_score": 1.4846740691592735,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m46",
@@ -21013,7 +21213,9 @@
         19,
         17,
         16
-      ]
+      ],
+      "difficulty_score": 1.7216359504136376,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m47",
@@ -21221,7 +21423,9 @@
         4,
         5,
         6
-      ]
+      ],
+      "difficulty_score": 0.7127341651883895,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m48",
@@ -21429,7 +21633,9 @@
         48,
         47,
         46
-      ]
+      ],
+      "difficulty_score": 1.493118983250107,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m49",
@@ -21637,7 +21843,9 @@
         9,
         10,
         11
-      ]
+      ],
+      "difficulty_score": 1.6784999341315325,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m50",
@@ -21845,7 +22053,9 @@
         10,
         12,
         13
-      ]
+      ],
+      "difficulty_score": 2.0697653093628245,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m51",
@@ -22053,7 +22263,9 @@
         46,
         47,
         48
-      ]
+      ],
+      "difficulty_score": 2.721766411185313,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m52",
@@ -22261,7 +22473,9 @@
         12,
         10,
         9
-      ]
+      ],
+      "difficulty_score": 1.595195637697273,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m53",
@@ -22469,7 +22683,9 @@
         26,
         27,
         28
-      ]
+      ],
+      "difficulty_score": 2.745625015271954,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m54",
@@ -22677,7 +22893,9 @@
         2,
         3,
         4
-      ]
+      ],
+      "difficulty_score": 3.6809466608580967,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-m55",
@@ -22885,7 +23103,9 @@
         27,
         25,
         24
-      ]
+      ],
+      "difficulty_score": 3.8417389111199993,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h01",
@@ -23093,7 +23313,9 @@
         1,
         84,
         83
-      ]
+      ],
+      "difficulty_score": -0.6322603154706603,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h02",
@@ -23301,11 +23523,13 @@
         53,
         51,
         50
-      ]
+      ],
+      "difficulty_score": -0.5426707398306186,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h03",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         35,
         0,
@@ -23509,7 +23733,9 @@
         75,
         76,
         77
-      ]
+      ],
+      "difficulty_score": -0.09381662407582281,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h04",
@@ -23717,7 +23943,9 @@
         36,
         37,
         38
-      ]
+      ],
+      "difficulty_score": 0.9498756774203494,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h05",
@@ -23925,7 +24153,9 @@
         16,
         18,
         19
-      ]
+      ],
+      "difficulty_score": -0.7635808363393186,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h06",
@@ -24133,7 +24363,9 @@
         40,
         39,
         38
-      ]
+      ],
+      "difficulty_score": -1.0395004104042804,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h07",
@@ -24341,7 +24573,9 @@
         9,
         7,
         6
-      ]
+      ],
+      "difficulty_score": -0.8492280762541726,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h08",
@@ -24549,7 +24783,9 @@
         2,
         3,
         4
-      ]
+      ],
+      "difficulty_score": -0.5641136959410759,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h09",
@@ -24757,7 +24993,9 @@
         39,
         40,
         41
-      ]
+      ],
+      "difficulty_score": -0.8492280762541726,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h10",
@@ -24965,11 +25203,13 @@
         70,
         71,
         72
-      ]
+      ],
+      "difficulty_score": -0.7915096185452196,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h11",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         17,
         16,
@@ -25173,7 +25413,9 @@
         68,
         69,
         70
-      ]
+      ],
+      "difficulty_score": -0.07849042260470374,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h12",
@@ -25381,11 +25623,13 @@
         68,
         66,
         65
-      ]
+      ],
+      "difficulty_score": -0.5313307490408861,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h13",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         62,
         63,
@@ -25589,11 +25833,13 @@
         29,
         37,
         38
-      ]
+      ],
+      "difficulty_score": 0.2058029996861328,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h14",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -25797,11 +26043,13 @@
         3,
         81,
         80
-      ]
+      ],
+      "difficulty_score": 0.7897911966601544,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h15",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         45,
         0,
@@ -26005,11 +26253,13 @@
         82,
         96,
         95
-      ]
+      ],
+      "difficulty_score": -0.07684166483732402,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h16",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         98,
@@ -26213,7 +26463,9 @@
         31,
         29,
         28
-      ]
+      ],
+      "difficulty_score": -0.29309126484824605,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h17",
@@ -26421,11 +26673,13 @@
         94,
         95,
         96
-      ]
+      ],
+      "difficulty_score": -0.18417771751618234,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h18",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         100,
         99,
@@ -26629,11 +26883,13 @@
         45,
         43,
         41
-      ]
+      ],
+      "difficulty_score": -0.38699802730604604,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h19",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         95,
         96,
@@ -26837,7 +27093,9 @@
         18,
         17,
         16
-      ]
+      ],
+      "difficulty_score": -0.3029771686366549,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h20",
@@ -27045,7 +27303,9 @@
         43,
         42,
         41
-      ]
+      ],
+      "difficulty_score": 3.4779723960380036,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h21",
@@ -27253,7 +27513,9 @@
         55,
         54,
         53
-      ]
+      ],
+      "difficulty_score": 0.9676329978799166,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h22",
@@ -27461,11 +27723,13 @@
         28,
         26,
         25
-      ]
+      ],
+      "difficulty_score": -0.6372669407753585,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h23",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         1,
         0,
@@ -27669,11 +27933,13 @@
         39,
         40,
         41
-      ]
+      ],
+      "difficulty_score": -0.27593314516291206,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h24",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -27877,7 +28143,9 @@
         82,
         98,
         100
-      ]
+      ],
+      "difficulty_score": 1.064649933247956,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h25",
@@ -28085,7 +28353,9 @@
         25,
         23,
         22
-      ]
+      ],
+      "difficulty_score": 0.0067038649643038906,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h26",
@@ -28293,7 +28563,9 @@
         27,
         26,
         25
-      ]
+      ],
+      "difficulty_score": -0.5928845160774905,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h27",
@@ -28501,11 +28773,13 @@
         61,
         62,
         63
-      ]
+      ],
+      "difficulty_score": -0.09514097132264762,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h28",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         0,
         27,
@@ -28709,11 +28983,13 @@
         59,
         60,
         61
-      ]
+      ],
+      "difficulty_score": -0.39114500787550377,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h29",
-      "difficulty": 1,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -28917,11 +29193,13 @@
         25,
         21,
         20
-      ]
+      ],
+      "difficulty_score": 0.22092614061200921,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h30",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         53,
         54,
@@ -29125,7 +29403,9 @@
         4,
         3,
         2
-      ]
+      ],
+      "difficulty_score": 0.6310868322893725,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h31",
@@ -29333,7 +29613,9 @@
         3,
         4,
         5
-      ]
+      ],
+      "difficulty_score": -0.5452798048983525,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h32",
@@ -29541,11 +29823,13 @@
         1,
         18,
         19
-      ]
+      ],
+      "difficulty_score": 0.8072222602406708,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h33",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         93,
         94,
@@ -29749,11 +30033,13 @@
         28,
         26,
         25
-      ]
+      ],
+      "difficulty_score": 0.9272398323855766,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h34",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         4,
@@ -29957,11 +30243,13 @@
         48,
         49,
         50
-      ]
+      ],
+      "difficulty_score": 0.1293387050836621,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h35",
-      "difficulty": 1,
+      "difficulty": 2,
       "clues": [
         96,
         0,
@@ -30165,7 +30453,9 @@
         65,
         63,
         61
-      ]
+      ],
+      "difficulty_score": -0.2989494652540353,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h36",
@@ -30373,11 +30663,13 @@
         18,
         19,
         20
-      ]
+      ],
+      "difficulty_score": -0.2020196413212286,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h37",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         37,
         0,
@@ -30581,11 +30873,13 @@
         14,
         12,
         11
-      ]
+      ],
+      "difficulty_score": 0.2051240886322511,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h38",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         40,
         0,
@@ -30789,11 +31083,13 @@
         13,
         14,
         15
-      ]
+      ],
+      "difficulty_score": 0.29083286649634377,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h39",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         54,
         53,
@@ -30997,11 +31293,13 @@
         10,
         8,
         7
-      ]
+      ],
+      "difficulty_score": 0.18124138952335686,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h40",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         9,
@@ -31205,7 +31503,9 @@
         67,
         68,
         69
-      ]
+      ],
+      "difficulty_score": 1.0184152193992893,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h41",
@@ -31413,7 +31713,9 @@
         38,
         39,
         40
-      ]
+      ],
+      "difficulty_score": 1.5462872629977698,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h42",
@@ -31621,11 +31923,13 @@
         51,
         52,
         53
-      ]
+      ],
+      "difficulty_score": 1.717347485881529,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h43",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         51,
@@ -31829,7 +32133,9 @@
         10,
         12,
         13
-      ]
+      ],
+      "difficulty_score": 1.2947085940102914,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h44",
@@ -32037,11 +32343,13 @@
         61,
         85,
         86
-      ]
+      ],
+      "difficulty_score": 2.685443097477349,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h45",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         0,
         0,
@@ -32245,11 +32553,13 @@
         16,
         17,
         18
-      ]
+      ],
+      "difficulty_score": 1.0416451232944375,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h46",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         7,
         6,
@@ -32453,7 +32763,9 @@
         56,
         54,
         53
-      ]
+      ],
+      "difficulty_score": 0.5476028381219281,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h47",
@@ -32661,11 +32973,13 @@
         21,
         22,
         23
-      ]
+      ],
+      "difficulty_score": 2.103798920703085,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h48",
-      "difficulty": 2,
+      "difficulty": 3,
       "clues": [
         19,
         18,
@@ -32869,7 +33183,9 @@
         53,
         51,
         50
-      ]
+      ],
+      "difficulty_score": 0.44466410424938896,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h49",
@@ -33077,7 +33393,9 @@
         26,
         25,
         24
-      ]
+      ],
+      "difficulty_score": 1.7137250989528814,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h50",
@@ -33285,7 +33603,9 @@
         35,
         34,
         33
-      ]
+      ],
+      "difficulty_score": 1.6096071024552632,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h51",
@@ -33493,7 +33813,9 @@
         33,
         34,
         35
-      ]
+      ],
+      "difficulty_score": 1.1782745875643776,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h52",
@@ -33701,7 +34023,9 @@
         6,
         7,
         8
-      ]
+      ],
+      "difficulty_score": 1.9497073633731525,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h53",
@@ -33909,7 +34233,9 @@
         4,
         3,
         2
-      ]
+      ],
+      "difficulty_score": 3.030046757541761,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h54",
@@ -34117,7 +34443,9 @@
         38,
         36,
         35
-      ]
+      ],
+      "difficulty_score": 3.2500224218290765,
+      "difficulty_model": "difficulty-v1"
     },
     {
       "id": "np-10x10-h55",
@@ -34325,7 +34653,9 @@
         27,
         26,
         25
-      ]
+      ],
+      "difficulty_score": 2.30996418197629,
+      "difficulty_model": "difficulty-v1"
     }
   ]
 }

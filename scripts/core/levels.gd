@@ -49,6 +49,10 @@ static func _check_level(raw: Variant, grid: Dictionary, n: int, idx: int) -> Di
 	if not _is_int(lv.get("difficulty", null)):
 		_fail("%s.difficulty 缺失" % where)
 		return {}
+	var difficulty: int = int(lv["difficulty"])
+	if difficulty < 1 or difficulty > 3:
+		_fail("%s.difficulty 必须在 1-3，实际 %d" % [where, difficulty])
+		return {}
 
 	var raw_clues: Variant = lv.get("clues", null)
 	var raw_solution: Variant = lv.get("solution", null)
@@ -109,10 +113,30 @@ static func _check_level(raw: Variant, grid: Dictionary, n: int, idx: int) -> Di
 
 	var out: Dictionary = {
 		"id": id,
-		"difficulty": int(lv["difficulty"]),
+		"difficulty": difficulty,
 		"clues": clues,
 		"solution": solution,
 	}
+
+	# 难度溯源字段可选：运行时生成关卡会带上，离线旧数据没有。
+	if lv.has("difficulty_score"):
+		var score_raw: Variant = lv["difficulty_score"]
+		if typeof(score_raw) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(score_raw)):
+			_fail("%s.difficulty_score 非法" % where)
+			return {}
+		out["difficulty_score"] = float(score_raw)
+	if lv.has("difficulty_model"):
+		var model_raw: Variant = lv["difficulty_model"]
+		if typeof(model_raw) != TYPE_STRING or String(model_raw).is_empty():
+			_fail("%s.difficulty_model 非法" % where)
+			return {}
+		out["difficulty_model"] = String(model_raw)
+	if lv.has("difficulty_features"):
+		var feats_raw: Variant = lv["difficulty_features"]
+		if typeof(feats_raw) != TYPE_DICTIONARY:
+			_fail("%s.difficulty_features 非法" % where)
+			return {}
+		out["difficulty_features"] = (feats_raw as Dictionary).duplicate(true)
 
 	# 道具位置可选：必须是 3 个互不相同的空格，锁也是空格且不重复
 	if lv.has("keys") or lv.has("lock"):

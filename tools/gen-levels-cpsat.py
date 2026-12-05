@@ -17,6 +17,8 @@ number-path 离线关卡生成器（OR-Tools CP-SAT 版）
       --target-clues 44 --time-limit 2.0 --out assets/resources/data/levels-cpsat.json
 
 产出格式与 levels.json 完全一致，可直接交给 node tools/gen-levels.mjs --validate 交叉校验。
+difficulty 不再按构造偏移硬编码，而是由 experiments/logic_solver/difficulty_model.py
+按 data/difficulty-model.json 统一计算，与运行时 / Node 评价器同口径。
 """
 
 import argparse
@@ -33,6 +35,13 @@ except ImportError:
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = HERE.parent / "assets" / "resources" / "data" / "levels-cpsat.json"
+
+# 与运行时 / Node 共用同一难度模型。
+sys.path.insert(0, str(HERE.parent / "experiments" / "logic_solver"))
+try:
+    from difficulty_model import evaluate_level as evaluate_difficulty
+except Exception as exc:  # pragma: no cover - 环境缺文件时给出明确提示
+    sys.exit(f"无法加载难度模型：{exc}")
 
 
 def build_grid(w, h):
@@ -313,9 +322,12 @@ def main():
             clues, swaps = refine(clues, by_cell, path, checker, rng)
             count = sum(1 for v in clues if v)
             adj = adjacent_clue_pairs(clues, path)
+            evaluated = evaluate_difficulty(clues, args.w, args.h)
             lv = {
                 "id": f"np-{args.w}x{args.h}-{label}{i+1:02d}",
-                "difficulty": diff,
+                "difficulty": evaluated["difficulty"],
+                "difficulty_score": evaluated["difficulty_score"],
+                "difficulty_model": evaluated["difficulty_model"],
                 "clues": clues,
                 "solution": by_cell,
             }
@@ -323,7 +335,7 @@ def main():
             stats.append((lv["id"], count, adj, attempts))
             print(
                 f"  {lv['id']}  线索 {count}（极小 {minimal}）  连续线索对 {adj}  "
-                f"搬迁 {swaps} 次  判定 {attempts} 次",
+                f"搬迁 {swaps} 次  判定 {attempts} 次  → 难度 {lv['difficulty']}",
                 flush=True,
             )
 
@@ -343,7 +355,10 @@ def main():
 
     elapsed = time.perf_counter() - t0
     counts = [s[1] for s in stats]
-    print(f"\n共 {len(levels)} 关，用时 {elapsed:.1f}s")
+    dist = {1: 0, 2: 0, 3: 0}
+    for lv in levels:
+        dist[lv["difficulty"]] += 1
+    print(f"\n共 {len(levels)} 关，难度分布 {dist}，用时 {elapsed:.1f}s")
     if counts:
         print(f"线索数：最少 {min(counts)}，中位 {sorted(counts)[len(counts)//2]}，最多 {max(counts)}")
         adjs = [s[2] for s in stats]

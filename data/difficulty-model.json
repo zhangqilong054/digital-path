@@ -1,0 +1,69 @@
+{
+  "version": "difficulty-v1",
+  "description": "单列难度契约：对称平均 gf + 逻辑求解器 stuck_ratio，z-score 加权后分档",
+  "solver": {
+    "limit": 1,
+    "budget": 200000,
+    "logic_max_passes": 60
+  },
+  "transforms": [
+    "identity",
+    "rot180",
+    "flip_h",
+    "flip_v"
+  ],
+  "features": {
+    "gf": {
+      "aggregate": "median",
+      "transform": "log1p",
+      "unit": "trial_nodes / blanks"
+    },
+    "logic": {
+      "feature": "stuck_ratio",
+      "unit": "stuck_remaining / n"
+    }
+  },
+  "normalization": {
+    "log_gf": {
+      "mean": 1.5488034336720515,
+      "std": 0.5367174996088527
+    },
+    "stuck_ratio": {
+      "mean": 0.017433333333333335,
+      "std": 0.03384886343077935
+    }
+  },
+  "weights": {
+    "log_gf": 0.7,
+    "stuck_ratio": 0.3
+  },
+  "thresholds": {
+    "tier1_max": -0.40646201284009653,
+    "tier3_min": 0.08488157231769837
+  },
+  "calibration": {
+    "source": "baseline_003.jsonl",
+    "sample_count": 300,
+    "feature_stats": {
+      "log_gf": {
+        "mean": 1.5488034336720515,
+        "std": 0.5367174996088527,
+        "min": 0.8164703965919442,
+        "max": 4.26549281841793
+      },
+      "stuck_ratio": {
+        "mean": 0.017433333333333335,
+        "std": 0.03384886343077935,
+        "min": 0,
+        "max": 0.19
+      }
+    },
+    "score_quantiles": {
+      "p33": -0.40646201284009653,
+      "p67": 0.08488157231769837,
+      "min": -1.1096368933287177,
+      "max": 3.7431790002430656
+    },
+    "note": "阈值取基线 score 的 p33/p67；更换基线后重跑本脚本即可，不改关卡文件。"
+  }
+}

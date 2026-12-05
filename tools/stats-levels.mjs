@@ -11,7 +11,7 @@
  * 只输出统计报告，用于观察生成器的成功率与难度模型表现。
  */
 
-import { generateLevels, median, difficultyOf } from './gen-levels.mjs';
+import { generateLevels, median } from './gen-levels.mjs';
 
 function parseArgs(argv) {
   const out = {
@@ -64,6 +64,9 @@ function main() {
     `多种子生成统计：${args.w}×${args.h}（${N} 格），每档目标 ${args.perTier} 关` +
     `（线索 ${args.easy}/${args.medium}/${args.hard}），种子 ${args.firstSeed}..${args.firstSeed + args.seeds - 1}\n`
   );
+  if (N !== 100) {
+    console.log('注意：难度配置按 10×10 基线校准，当前尺寸的 difficulty 档位属于分布外，仅作参考。\n');
+  }
 
   const rows = [];
   const total = { attempts: 0, picked: 0, fail: { path: 0, carve: 0, uniqueness: 0, uniquenessBudget: 0 }, diff: { 1: 0, 2: 0, 3: 0 }, ms: 0 };
@@ -87,7 +90,7 @@ function main() {
       picked += t.picked.length;
       for (const k of Object.keys(fail)) fail[k] += t.fail[k];
       for (const m of t.picked) {
-        diff[difficultyOf(m.guessFactor)]++;
+        diff[m.difficulty]++;
         gf.push(m.guessFactor);
       }
     }

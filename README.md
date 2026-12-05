@@ -67,8 +67,12 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 # 主场景冒烟，跑 120 帧后退出
 "$GODOT" --headless --path . --quit-after 120
 
-# 生成分布回归（60 关约 85 秒；--count 10 可快速自测）
+# 生成分布回归（60 关约 40 秒；--count 10 可快速自测）
 "$GODOT" --headless --path . --script res://tools/verify_generation_distribution.gd -- --count 60
+
+# 统一难度模型：GDScript 与 Node golden 一致性（Python 侧再跑 parity）
+"$GODOT" --headless --path . --script res://tools/verify_difficulty.gd
+python experiments/logic_solver/verify_parity.py
 ```
 
 当前输出：
@@ -79,14 +83,19 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 
 [dist-verify] 分布回归开始，样本 60 关
 [dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
-[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.97  耗时中位 = 964ms
-[dist-verify] 剪枝节点中位：开 504 / 关 665（减少 24%）
+[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.53  耗时中位 = 572ms
+[dist-verify] 剪枝节点中位：开 394 / 关 486（减少 19%）
 [dist-verify] 11 项断言，失败 0 项
+
+[difficulty-verify] 109 项断言，失败 0 项
+[parity] 6 关，失败 0 项（容差 1e-06）
 ```
 
 回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
+
+难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变；`verify_parity.py` 用 Python 重新计算同一份 golden，三方实现必须一致。
 
 ## 离线关卡生成器
 
@@ -100,17 +109,27 @@ node tools/gen-levels.mjs --validate data/levels.json
 node tools/gen-levels.mjs --w 10 --h 10 --per 55 --easy 60 --medium 60 --hard 60 \
   --seed 20261204 --out data/levels-pool.json
 
-# 对已有关卡文件按试错系数重算 difficulty（不改题面；重算前逐关重证唯一性）
-node tools/gen-levels.mjs --relabel data/levels-pool.json
+# 按统一难度模型重标：默认写 <file>.difficulty.json sidecar，不改原文件
+node tools/difficulty.mjs --relabel data/levels-pool.json
+
+# 显式授权后才原地修改关卡文件（建议先 --validate 确认唯一解）
+node tools/difficulty.mjs --relabel data/levels-pool.json --apply
 ```
 
-**难度模型**：`difficulty` 按试错系数（求解节点数 / 空格数）划分，gf < 6 → 1，< 12 → 2，其余 → 3（阈值来自 Node 版 189 关实测分位校准）。实测显示旧「按线索数分档」的标签与试错系数几乎零相关；两份数据已于 2026-12-04 用 `--relabel` 切换到试错系数标签（static 3/15/6，pool 68/47/50）。`4/8` 目前仅是离线分析给出的建议，尚未落地。
+**统一难度模型**（`data/difficulty-model.json`，版本 `difficulty-v1`）：
 
-> **2026-12-05 更新**：GDScript `generator.gd` 已补齐与 Node 版一致的连通性剪枝（`connectedAfter`），
-> 并改用随机顺序挖空消除上密下疏偏置。新生成的 `baseline_003` 快照中 gf 中位数 5.75（<6 占 51%、<12 占 80%），
-> 与 Node 版同口径、可直接用 6/12 阈值；但该分布下 6/12 分档过宽松（八成关卡落前两档），
-> 若要恢复三档区分度需重校准（可考虑 4/8），尚待真人体感确认后再定；当前数据仍为 6/12 口径（static 3/15/6、pool 68/47/50），4/8 未落地。
-> 详见 `experiments/reports/p1-p2-report.md`。
+- `gf`：对 identity / rot180 / flip_h / flip_v 四个对称变换分别运行 DFS 求解，取 `trial_nodes / 空格数` 的中位数，再取 `log1p`；预算耗尽记为 censored，直接落 3 档。
+- `logic`：`logic_solver` 的 `stuck_ratio = stuck_remaining / n`，衡量规则推理能推进到多深。
+- `score = 0.7 * z(log_gf) + 0.3 * z(stuck_ratio)`，`z` 的均值/标准差与 `tier1_max` / `tier3_min` 阈值都写在配置里。
+- 配置由 `node tools/calibrate-difficulty.mjs --input experiments/baseline/baseline_003.jsonl` 用 300 关基线校准（当前 score p33/p67，分布 99/102/99）。
+
+同一份配置被四个入口共用：运行时 `scripts/core/difficulty.gd`、离线 `tools/difficulty.mjs`、Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器。`tools/difficulty_golden.json` 固定了 Node 的逐关特征，GDScript 与 Python 回归都对齐它。
+
+> **数据状态**：`data/levels.json`（24 关）与 `data/levels-pool.json`（165 关）已于 2026-12-05 用 `difficulty-v1` 原地重标（`--apply`），并写入 `difficulty_score` / `difficulty_model` 字段。
+> 新分布为 static 1/8/15、pool 29/36/100（旧标签 3/15/6、68/47/50）。注意模型阈值取自 GDScript 新基线，
+> 这两份 data 出自 Node 旧生成器，档3 占比偏高属跨生成器分布偏移；三星目标时间 150/240/330s 未改，待玩家体感复核。
+>
+> **标定范围**：模型归一化来自 10×10、60 线索的基线（游戏实际棋盘）。6×6 等其它尺寸属于分布外，`tools/stats-levels.mjs` 的 6×6 默认参数只用于观察生成成功率，不应拿来解读难度档位。
 
 `tools/stats-levels.mjs` 做多种子批量生成统计（成功率、失败原因、difficulty 分布、试错系数中位），用于观察生成器表现：
 
@@ -127,9 +146,12 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 |---|---|
 | `scripts/game_controller.gd` | 主控：关卡池取牌、输入分发、计时与结算 |
 | `scripts/core/board.gd` | 棋盘状态机：落子/擦除/连线/撤销/冲突/星级 |
-| `scripts/core/generator.gd` | GDScript 关卡生成器（mjs 算法移植） |
+| `scripts/core/generator.gd` | GDScript 关卡生成器（mjs 算法移植，保留兼容包装） |
+| `scripts/core/solver.gd` | DFS 唯一解 / 搜索统计内核（生成器与评价器共用） |
+| `scripts/core/logic_solver.gd` | 类人逻辑求解器（Python 版移植） |
+| `scripts/core/difficulty.gd` | 项目唯一难度评价入口：对称平均 gf + 逻辑特征 + 分档 |
 | `scripts/core/level_pool.gd` | 5 张棋盘池 + 后台线程生成 |
-| `scripts/core/levels.gd` | 关卡包校验：结构、严格整数类型、解路径连续性、钥匙锁序 |
+| `scripts/core/levels.gd` | 关卡包校验：结构、严格整数类型、difficulty 1-3、解路径连续性、钥匙锁序 |
 | `scripts/core/sequence_rule.gd` | 特殊关编号映射层（等差 / 倍数，纯显示层） |
 | `scripts/core/layout.gd` | 纯函数布局计算，供 HUD 与回归共用 |
 | `scripts/ui/hud.gd` | 全自绘 HUD：标题页 / 设置 / 结算 / 命中测试 |
@@ -138,7 +160,12 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/platform.gd` | 平台适配层：存储 / 音效 / 背景音乐 / 震动 |
 | `data/levels.json` | 静态 24 关（48~56 线索） |
 | `data/levels-pool.json` | 预生成 165 关（60 线索） |
+| `data/difficulty-model.json` | 统一难度契约：归一化、权重、阈值、校准元数据 |
+| `tools/difficulty.mjs` | 离线难度评价器 / 重标 sidecar / golden 生成 |
+| `tools/calibrate-difficulty.mjs` | 用基线快照校准难度配置 |
+| `tools/difficulty_golden.json` | Node 生成的逐关特征 golden，供 GDScript/Python 对齐 |
 | `tools/verify_core.gd` | headless 回归脚本 |
+| `tools/verify_difficulty.gd` | 难度模型一致性回归 |
 | `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
 | `docs/design.md` | 设计文档：坐标换算、布局参数、实现差异 |
 
@@ -153,5 +180,6 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 ## 已知限制
 
 - `gen-levels.mjs` 对 10×10 有 60 线索的硬下限（更低密度求解会爆炸），因此程序生成关卡的难度上限受此约束；更稀疏的关卡由 CP-SAT 版离线产出。
+- 难度配置的归一化/阈值只由 10×10 基线校准；其它棋盘尺寸可用同一模型计算，但档位属于分布外，不应直接用于玩家难度判断。
 - 桌面端不支持震动，震动开关只在移动端生效。
 - 后台生成单关耗时：修复前约 3.66 秒，补连通性剪枝后中位数约 0.80 秒（i7-13620H headless 实测，baseline_003，300 关）；低端设备首次补池可能略有延迟，池内有预生成兜底。
