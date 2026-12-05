@@ -1,0 +1,40 @@
+# digital-path 长期记忆
+
+## 项目
+Godot 4.7.2 数字连线解谜（1~100 顺序连线，10×10）。全 GDScript，纯逻辑 core + 自绘 UI（无场景节点树）。
+分层约束：`app(game_controller) → ui → core`，core 不反向依赖；`core/rules.gd` 是玩法常量的唯一来源。
+
+## 硬约束（会踩到的）
+- **难度评价器已冻结（2026-12-05）**：`difficulty-v1` 的特征、权重、归一化、阈值、`difficulty_golden.json`、
+  `data/*.json` 里已落盘的 `difficulty` 标签都不动。依据是 S4 单人 15 关 ρ=+0.06、但 n=1 不足以调参。
+  只有「重算 score 逐位不变」的等价重构、纯 bug 修复、性能优化可以做。详见 `docs/design.md` §3.8。
+  重启条件：拿到 ≥5 人 × 同一批 15 关数据。
+- **关卡数据两份，不要合并**：`data/levels.json`（精挑 24，人工维护）+ `data/levels-pool.json`（预生成池 165）。
+- **三星目标时间** `TIER_SECONDS = {1: 75, 2: 90, 3: 110}`（2026-12-05 从 150/240/330 下调，2★ 上限 = 目标×1.6）。
+- 三方一致性契约：GDScript `core/difficulty.gd` ↔ Node `tools/lib/*.mjs` ↔ Python `experiments/logic_solver/`，
+  由 `tools/difficulty_golden.json` 固定，改任一端必须三端同步。
+
+## 回归基线（改完必跑）
+```
+GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
+"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3471 断言 / 0
+"$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd      # 149 / 0
+"$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 20  # 11 / 0
+python experiments/logic_solver/verify_parity.py                                  # 6 关 + 2 边界 / 0
+"$GODOT" --headless --path . --quit-after 120                                     # 0 SCRIPT ERROR
+```
+
+## 已知坑
+- `_level_no` 在 controller 是只读 getter，测试要直写必须走 setter 转发 `_session.level_no`。
+- HUD 的 `_rebuild_buttons` 在标题页分支提前 return，弹窗相关测试必须先 `show_game()`。
+- 弹窗状态是单份 `_modal` + `_modal_data` + `_modal_cb`（三类互斥），新增弹窗 = 在 `ui/overlay.gd` 加一个 kind。
+- `experiments/playtest/` 放了 `.gdignore`，否则 Godot 会把试玩 CSV 当翻译表导入、生成一堆 `*.translation`。
+- 游戏内关卡号是随机的，无法按「第 N 关」复现；用 `--board N` 定位静态包第 N 关内容。
+- Windows PowerShell 调用带引号的 exe 必须加 `&`，`--` 之后的参数才透传到游戏。
+- 推 GitHub 直连不通，需 `-c http.proxy=http://127.0.0.1:7890 -c https.proxy=http://127.0.0.1:7890`。
+  推送回执里「被安全策略拦截」是执行器误报，以 git 输出 + `ls-remote` 为准。
+
+## 文档地图
+`README.md`（入口/运行/测试）｜`docs/design.md`（设计规范，§3.8 难度模型含冻结说明）｜
+`experiments/reports/README.md`（实验报告索引）｜`experiments/playtest/s4-result.md`（S4 结论）｜
+`experiments/playtest/s4-playtest-sheet.html`（试玩记录工具，`--board N`）。

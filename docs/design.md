@@ -138,6 +138,18 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 运行时生成的关卡现在会真实打标（不再是恒为 1），并通过可选 `target_difficulty` 做多候选选择。
 `data/levels.json`（1/8/15）与 `data/levels-pool.json`（29/36/100）已于 2026-12-05 按 `difficulty-v1` 原地重标。
 
+**状态：冻结（2026-12-05）**。S4 单人 15 关复核（见 `experiments/playtest/s4-result.md`）显示档位对真人手感无区分度
+（ρ = +0.06，p = 0.79），但样本量为 1，既不足以证伪也不能据以调参，故**维持 `difficulty-v1` 原样**，
+等多人样本（≥5 人 × 同一批 15 关）再评估是否加「局部歧义」特征或重校准。
+
+冻结范围：`data/difficulty-model.json` 的 `normalization` / `weights` / `thresholds`、
+`difficulty.gd` 与 `tools/lib/` 的特征集合与算法、`tools/difficulty_golden.json`、
+以及 `data/*.json` 里已落盘的 `difficulty` / `difficulty_score` 标签。这几处要动必须三端同步、
+重跑 `verify_difficulty` + `verify_parity`，因此都不属于「顺手优化」的范围。
+
+不冻结：明显实现缺陷（越界、精度、平台差异）、不改变数值的等价重构、性能优化、以及契约测试本身。
+判断标准是「同一批关卡重算出的 `difficulty_score` 是否逐位不变」——变了就是模型改动，需走上面的评估流程。
+
 ### 3.9 特殊关编号映射
 第 5 的倍数关启用特殊规则，**玩法逻辑不变**（内部仍按 1~N 连线，生成器 / 求解器 / 钥匙锁零改动），
 只有显示编号做映射 disp = start + (k−1)×step：
