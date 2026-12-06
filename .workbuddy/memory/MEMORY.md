@@ -9,6 +9,11 @@ Godot 4.7.2 数字连线解谜（1~100 顺序连线，10×10）。全 GDScript�
   `data/*.json` 里已落盘的 `difficulty` 标签都不动。依据是 S4 单人 15 关 ρ=+0.06、但 n=1 不足以调参。
   只有「重算 score 逐位不变」的等价重构、纯 bug 修复、性能优化可以做。详见 `docs/design.md` §3.8。
   重启条件：拿到 ≥5 人 × 同一批 15 关数据。
+- **连接带契约**（2026-12-06 更新，`board_view.gd`）：带子从 `0.88r` 起画、腰宽 `max(4, s×0.32)`，
+  张开角按方向分档：正交 38°、斜向 30°（小格子会自动抬到 `asin(half/r)+1°`，避免中点被夹细）；
+  接缝被 2px 深蓝盘环（`LINKED_RIM`）盖住 —— **带子与环同色 `LINE`，缺一就会出现
+  「线段从格子中心伸出、被圆盘切断」的怪异观感**。转角不补额外盘缘弧（试过，会被读成额外连线，
+  压盘上还会遮数字 10/12/15），盘体本身就是连接器。六条断言在 `verify_visual._verify_edge_links`（461 项）。
 - **关卡数据两份，不要合并**：`data/levels.json`（精挑 24，人工维护）+ `data/levels-pool.json`（预生成池 165）。
 - **三星目标时间** `TIER_SECONDS = {1: 75, 2: 90, 3: 110}`（2026-12-05 从 150/240/330 下调，2★ 上限 = 目标×1.6）。
 - 三方一致性契约：GDScript `core/difficulty.gd` ↔ Node `tools/lib/*.mjs` ↔ Python `experiments/logic_solver/`，
@@ -23,8 +28,9 @@ Godot 4.7.2 数字连线解谜（1~100 顺序连线，10×10）。全 GDScript�
 
 ## 回归基线（改完必跑）
 ```
-GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
-"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3501 断言 / 0
+GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
+"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3525 断言 / 0
+"$GODOT" --headless --path . --script res://tools/tests/verify_visual.gd          # 461 / 0（视觉/触控/对比度/连线几何）
 "$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd           # 24 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd      # 149 / 0
 "$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 20  # 11 / 0

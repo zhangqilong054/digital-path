@@ -57,6 +57,10 @@ var _error_cell: int = -1
 var _incomplete_notified: bool = false
 var _error_in_stroke: bool = false
 var _press_consumed: bool = false
+## 本局里锁是否已经开过：只用于「开锁瞬间」那一次环状反馈
+var _lock_was_open: bool = false
+## 玩法说明只在一局游戏里第一次进场时用 toast 报一次（顶区不再常驻这条）
+var _onboard_shown: bool = false
 
 # 只读视图：关卡相关状态归 LevelSession 所有，这里仅转发给回归脚本与 HUD
 var _level_no: int:
@@ -92,18 +96,19 @@ func _ready() -> void:
 
 	_backdrop = Backdrop.new()
 	add_child(_backdrop)
-	_backdrop.setup(float(_layout["w"]), float(_layout["h"]))
+	_backdrop.setup(float(_layout["w"]), float(_layout["h"]),
+		get_viewport().get_visible_rect().size.x, _brand_rect(), true)
 
 	_view = BoardView.new()
 	add_child(_view)
 	_view.setup(_grid, int(_layout["cell"]))
-	_view.position = Vector2((float(_layout["w"]) - _view.size.x) / 2.0,
+	_view.position = Vector2(float(_layout["x"]) + (float(_layout["w"]) - _view.size.x) / 2.0,
 		float(_layout["board_y"]) - _view.size.y / 2.0)
 
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.size = Vector2(float(_layout["w"]), float(_layout["h"]))
-	_hud.position = Vector2(0, 0)
+	_hud.position = Vector2(float(_layout["x"]), 0)
 	_hud.setup(_layout, {
 		"undo": Callable(self, "do_undo"),
 		"restart": Callable(self, "request_restart"),
@@ -167,16 +172,29 @@ func _compute_layout() -> void:
 	)
 
 
+## 标题页品牌图形的位置由布局给出，避免窄屏与大标题/按钮打架
+func _brand_rect() -> Rect2:
+	if _layout.is_empty():
+		return Rect2()
+	return Rect2(
+		float(_layout["x"]) + (float(_layout["w"]) - float(_layout["brand_w"])) / 2.0,
+		float(_layout["brand_y"]), float(_layout["brand_w"]), float(_layout["brand_h"])
+	)
+
+
 func _rebuild_view() -> void:
 	_compute_layout()
-	_backdrop.setup(float(_layout["w"]), float(_layout["h"]))
+	_backdrop.setup(float(_layout["w"]), float(_layout["h"]),
+		get_viewport().get_visible_rect().size.x, _brand_rect(), _at_title)
 	if _view != null:
 		_view.dispose()
 	_view = BoardView.new()
 	add_child(_view)
 	_view.setup(_grid, int(_layout["cell"]))
-	_view.position = Vector2((float(_layout["w"]) - _view.size.x) / 2.0,
+	_view.position = Vector2(float(_layout["x"]) + (float(_layout["w"]) - _view.size.x) / 2.0,
 		float(_layout["board_y"]) - _view.size.y / 2.0)
+	_hud.size = Vector2(float(_layout["w"]), float(_layout["h"]))
+	_hud.position = Vector2(float(_layout["x"]), 0)
 	# 子节点顺序即绘制顺序：背景 → 棋盘 → HUD
 	move_child(_view, _hud.get_index())
 	# 棋盘尺寸变化时只重排几何，回调与当前状态原样保留
@@ -201,6 +219,8 @@ func show_title() -> void:
 	_timer_started = false
 	if _view != null:
 		_view.visible = false
+	if _backdrop != null:
+		_backdrop.set_title_mode(true)
 	if _hud != null:
 		_hud.show_title(_session.level_no)
 
@@ -237,6 +257,8 @@ func _open_level(lv: Dictionary) -> void:
 	_at_title = false
 	if _view != null:
 		_view.visible = true
+	if _backdrop != null:
+		_backdrop.set_title_mode(false)
 	_hud.show_game()
 	_won = false
 	_failed = false
@@ -249,6 +271,8 @@ func _open_level(lv: Dictionary) -> void:
 	_timer_started = false
 	_hud_tick = 0.0
 	_stroke.reset()
+	_error_cell = -1
+	_lock_was_open = _board.unlocked()
 
 	_hud.hide_all()
 	_hud.set_lives(Rules.MAX_ERRORS, Rules.MAX_ERRORS)
@@ -264,8 +288,12 @@ func _open_level(lv: Dictionary) -> void:
 	_view.set_highlight(-1)
 	_view.set_hint_target(-1)
 	_redraw()
+	# 顶区不再常驻玩法说明：第一次进普通关时用 toast 报一次（特殊关报规则本身）
 	if not SequenceRule.label(_rule).is_empty():
 		_hud.show_toast(SequenceRule.label(_rule))
+	elif not _onboard_shown:
+		_onboard_shown = true
+		_hud.show_toast(_hud.gameplay_line())
 
 
 func request_restart() -> void:
@@ -548,6 +576,10 @@ func _after_change() -> void:
 	_redraw()
 	if _board == null:
 		return
+	# 开锁瞬间给一次环状反馈（锁图标是直接消失的，否则看起来像「突然空了」）
+	if _board.lock >= 0 and _board.unlocked() and not _lock_was_open:
+		_lock_was_open = true
+		_view.unlock_fx(_board.lock)
 	for c in _conflicts:
 		if not before.has(c):
 			_register_error(c)
@@ -600,10 +632,10 @@ func _sync_meta() -> void:
 		return
 	var difficulty: int = int(_current_level.get("difficulty", 1))
 	var target: int = Scoring.target_seconds(difficulty)
-	# 随机关卡、不保存成绩，只显示当前局目标与道具状态
-	var upper: String = "3★ %s 内 · 钥匙 %d/%d · 锁%s" % [
+	# 状态栏只放 3 个短标签（顶区高度已压缩，长文案一律进 toast）
+	var upper: String = "★ %s · 钥匙 %d/%d · %s" % [
 		NPTheme.fmt_time(target), int(_board.collected_keys()), int(_board.keys.size()),
-		"已开" if _board.unlocked() else "未开",
+		"锁已开" if _board.unlocked() else "锁未开",
 	]
 	var lower: String = "按住数字拖动连线 · 轻点已填数字擦除 · 八方向相邻"
 	if not _rule.is_empty():

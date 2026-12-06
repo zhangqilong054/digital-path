@@ -24,3 +24,6 @@ tools/_*.gd.uid
 # Python 缓存
 __pycache__/
 *.pyc
+
+# 本地备份（改动前快照，不进仓库）
+.workbuddy/backups/

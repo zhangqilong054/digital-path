@@ -62,6 +62,10 @@ var _life_error_index: int = -1
 var _life_error_t: float = 0.0
 ## 正在拖动的音量滑块下标（0 音乐 / 1 音效），-1 表示没在拖
 var _vol_drag: int = -1
+## 按下态：只改绘制缩放，不动 _btns 的 rect（触控命中必须与绘制矩形一致）
+var _pressed_key: String = ""
+var _pressed_t: float = 0.0
+const PRESS_DUR := 0.08
 
 
 func setup(l: Dictionary, callbacks: Dictionary) -> void:
@@ -126,6 +130,11 @@ func _gameplay_line() -> String:
 	if rule_tag.is_empty():
 		return "从 1 连到 100 · 八方向相邻"
 	return "%s · 八方向相邻" % rule_tag
+
+
+## 玩法说明的公开文案：进场时作为一次性 toast 展示（顶区不再常驻这条）
+func gameplay_line() -> String:
+	return _gameplay_line()
 
 
 func set_progress(filled: int, segs: Array, linked: int, total: int) -> void:
@@ -199,8 +208,12 @@ func pulse_lives(lost_index: int = -1) -> void:
 	queue_redraw()
 
 
+## 三星整体动效时长：最后一颗在 0.12+0.16 = 0.28s 收完，留 0.06 余量
+const STAR_PULSE_DUR := 0.34
+
+
 func pulse_stars() -> void:
-	_star_pulse = 0.34
+	_star_pulse = STAR_PULSE_DUR
 	queue_redraw()
 
 
@@ -330,6 +343,8 @@ func _modal_spec() -> Dictionary:
 	var data: Dictionary = _modal_data.duplicate()
 	data["stars"] = stars
 	data["star_pulse"] = _star_pulse
+	# 逐颗出现要的是「已过时间」，不是剩余时间（overlay 负责算每颗的进度）
+	data["star_elapsed"] = STAR_PULSE_DUR - _star_pulse
 	return Overlay.spec(_modal, float(_layout["w"]), float(_layout["h"]), data)
 
 
@@ -356,61 +371,85 @@ func _process(delta: float) -> void:
 	if _star_pulse > 0.0:
 		_star_pulse = maxf(0.0, _star_pulse - delta)
 		dirty = true
+	if _pressed_t > 0.0:
+		_pressed_t = maxf(0.0, _pressed_t - delta)
+		if _pressed_t <= 0.0:
+			_pressed_key = ""
+		dirty = true
 	if dirty:
 		queue_redraw()
 
 
 # ---------- 按钮几何 ----------
 
-func _btn(btn_key: String, cx: float, cy: float, w: float, h: float, text: String, enabled: bool = true, primary: bool = false) -> void:
+func _btn(
+	btn_key: String, cx: float, cy: float, w: float, h: float, text: String,
+	enabled: bool = true, primary: bool = false, danger: bool = false,
+) -> void:
 	_btns[btn_key] = {
+		"key": btn_key,
 		"rect": Rect2(cx - w / 2.0, cy - h / 2.0, w, h),
 		"text": text,
 		"enabled": enabled,
 		"primary": primary,
+		"danger": danger,
 	}
 
 
 ## 设置面板的尺寸与行位：三行开关（56 高），音乐 / 音效各带一条滑块（32 高）。
 ## 行距 96 = 28 行间空隙 + 滑块 32 + 4，保证滑块不与上下开关行的命中矩形重叠。
-## 高度按「是否带功能键」收紧，避免底部留出大片空白。
+## 面板宽度自适应 min(620, w-40)：行宽 = 面板宽 - 100，滑块宽 = 行宽 - 180，
+## 三个几何量都由面板宽推导，窄屏不再写死 620。
+func _panel_w() -> float:
+	return minf(620.0, float(_layout["w"]) - 40.0)
+
+
+func _row_w() -> float:
+	return _panel_w() - 100.0
+
+
 func _settings_metrics() -> Dictionary:
 	var w: float = float(_layout["w"])
 	var h: float = float(_layout["h"])
 	var has_actions: bool = not settings_from_title
+	var panel_w: float = _panel_w()
 	var panel_h: float = 444.0 if has_actions else 364.0
 	var top: float = roundf(h / 2.0 - panel_h / 2.0)
 	return {
-		"panel": Rect2(w / 2.0 - 310.0, top, 620.0, panel_h),
+		"panel": Rect2(w / 2.0 - panel_w / 2.0, top, panel_w, panel_h),
 		"title_y": top + 50.0,
 		"row0_y": top + 120.0,
 		"row_step": 96.0,
 		"vol_dy": 48.0,
 		"actions_y": top + 392.0,
+		"row_w": _row_w(),
 	}
 
 
 ## 滑块的视觉轨道：与开关行左侧文字对齐，右侧留出百分比文字的位置
-static func _vol_bar_rect(row_rect: Rect2) -> Rect2:
+func _vol_bar_rect(row_rect: Rect2) -> Rect2:
 	return Rect2(row_rect.position.x + 96.0, row_rect.position.y + row_rect.size.y / 2.0 - 5.0,
-		340.0, 10.0)
+		maxf(80.0, row_rect.size.x - 180.0), 10.0)
 
 
 func _add_settings_buttons() -> void:
 	var w: float = float(_layout["w"])
 	var m: Dictionary = _settings_metrics()
+	var rw: float = float(m["row_w"])
 	for i in range(3):
 		_btn("set_row_%d" % i, w / 2.0,
-			float(m["row0_y"]) + float(i) * float(m["row_step"]), 520.0, 56.0, "")
+			float(m["row0_y"]) + float(i) * float(m["row_step"]), rw, 56.0, "")
 	# 滑块挂在「音乐」「音效」两行下面；震动没有音量
 	for i in range(2):
 		_btn("set_vol_%d" % i, w / 2.0,
 			float(m["row0_y"]) + float(i) * float(m["row_step"]) + float(m["vol_dy"]),
-			520.0, 32.0, "")
+			rw, 32.0, "")
 	if not settings_from_title:
 		var ay: float = float(m["actions_y"])
-		_btn("set_restart", w / 2.0 - 120.0, ay, 220.0, 64.0, "重新开始")
-		_btn("set_exit", w / 2.0 + 120.0, ay, 220.0, 64.0, "退出关卡", true, true)
+		var bw: float = minf(220.0, (rw - 24.0) / 2.0)
+		_btn("set_restart", w / 2.0 - bw / 2.0 - 12.0, ay, bw, 64.0, "重新开始")
+		# 破坏性操作降为次级样式：灰底 + 红字 + 淡红描边，不再是金色主按钮
+		_btn("set_exit", w / 2.0 + bw / 2.0 + 12.0, ay, bw, 64.0, "退出关卡", true, false, true)
 
 
 func _rebuild_buttons() -> void:
@@ -423,36 +462,40 @@ func _rebuild_buttons() -> void:
 	var footer_y: float = float(_layout["footer_y"])
 
 	if title_visible:
-		_btn("title_start", w / 2.0, h * 0.54, 320.0, 96.0,
-			"第 %d 关" % title_level_no, true, true)
-		_btn("title_settings", w / 2.0, h * 0.54 + 108.0, 240.0, 64.0, "设置")
+		_btn("title_start", w / 2.0, float(_layout["title_btn_y"]), 320.0, 96.0,
+			"开始第 %d 关" % title_level_no, true, true)
+		_btn("title_settings", w / 2.0, float(_layout["title_btn2_y"]), 240.0, 64.0, "设置")
 		if settings_visible:
 			_add_settings_buttons()
 		return
 
-	_btn("settings", 68.0, top_y, 110.0, 44.0, "设置")
+	# 标题栏左侧：设置按钮 64×44，与关卡标题同一基线
+	_btn("settings", 52.0, top_y, 64.0, 44.0, "设置")
 
-	var active: Array = ["undo", "restart", "hint"]
+	# 底栏只放高频操作：撤销 + 提示（重开收进设置面板），通关后追加「下一关」
+	var active: Array = ["undo", "hint"]
 	if next_visible:
 		active.append("next")
-	var bw: float = 150.0
 	var gap: float = 16.0
+	var bw: float = minf(220.0, (w - 48.0 - gap * float(active.size() - 1)) / float(active.size()))
+	var bh: float = float(_layout.get("footer_h", 68.0))
 	var total: float = active.size() * bw + (active.size() - 1) * gap
 	var start_x: float = w / 2.0 - total / 2.0 + bw / 2.0
 	for i in range(active.size()):
 		var btn_key: String = active[i]
 		var text: String = {
-			"undo": "撤销", "restart": "重开",
+			"undo": "撤销",
 			"hint": "提示 (%d)" % maxi(hint_remaining, 0), "next": "下一关",
 		}[btn_key]
 		var enabled: bool = undo_enabled if btn_key == "undo" else (hint_remaining > 0 if btn_key == "hint" else true)
-		_btn(btn_key, start_x + i * (bw + gap), footer_y, bw, 64.0, text, enabled, btn_key == "next")
+		_btn(btn_key, start_x + i * (bw + gap), footer_y, bw, bh, text, enabled, btn_key == "next")
 
 	if not _modal.is_empty():
 		var spec: Dictionary = _modal_spec()
 		for b in spec.get("buttons", []):
 			_btn(String(b["key"]), w / 2.0 + float(b["dx"]), float(b["y"]),
-				float(b["w"]), float(b["h"]), String(b["label"]), true, bool(b["primary"]))
+				float(b["w"]), float(b["h"]), String(b["label"]), true,
+				bool(b["primary"]), bool(b.get("danger", false)))
 
 	if settings_visible:
 		_add_settings_buttons()
@@ -469,12 +512,14 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 			if not _btns[key]["rect"].has_point(pos):
 				continue
 			if key.begins_with("set_row_"):
+				_press_feedback(key)
 				_on_settings_toggle(key.substr(8).to_int())
 			elif key.begins_with("set_vol_"):
 				var idx: int = key.substr(8).to_int()
 				_vol_drag = idx
 				_apply_vol(idx, pos)
 			else:
+				_press_feedback(key)
 				_on_button(key)
 			return true
 		hide_settings()
@@ -483,10 +528,18 @@ func handle_pointer(pos: Vector2, pressed: bool) -> bool:
 		var info: Dictionary = _btns[btn_key]
 		if not info["enabled"] or not info["rect"].has_point(pos):
 			continue
+		_press_feedback(btn_key)
 		_on_button(btn_key)
 		return true
 	# 弹窗遮罩本身也吞掉点击，避免穿透到棋盘
 	return blocks_board()
+
+
+## 按下反馈：只记一个短暂缩放标记，按钮 rect 一律不动（触控契约见 verify_visual）
+func _press_feedback(btn_key: String) -> void:
+	_pressed_key = btn_key
+	_pressed_t = PRESS_DUR
+	queue_redraw()
 
 
 ## 拖动中的滑块更新；返回 true 表示本次移动已被 UI 消费。
@@ -584,15 +637,11 @@ func _on_button(btn_key: String) -> void:
 
 # ---------- 绘制 ----------
 
-func _draw_panel(cx: float, cy: float, pw: float, ph: float) -> void:
-	NPTheme.box(
-		self, Rect2(cx - pw / 2.0, cy - ph / 2.0, pw, ph), 24,
-		NPTheme.color(NPTheme.BTN_BG), NPTheme.color(NPTheme.BORDER), 3.0
-	)
-
-
 func _draw_overlay() -> void:
-	draw_rect(Rect2(0, 0, size.x, size.y), NPTheme.color(NPTheme.OVERLAY_DIM, 0.65))
+	# 遮罩要盖满视口：HUD 本身只有 720 宽，宽屏时两侧也必须压暗
+	var vw: float = get_viewport().get_visible_rect().size.x
+	var ox: float = float(_layout.get("x", 0.0))
+	draw_rect(Rect2(-ox, 0, maxf(vw, size.x), size.y), NPTheme.color(NPTheme.OVERLAY_DIM, 0.65))
 
 
 func _draw() -> void:
@@ -604,25 +653,29 @@ func _draw() -> void:
 			_draw_settings()
 		return
 	var w: float = float(_layout["w"])
-	var h: float = float(_layout["h"])
 	var top_y: float = float(_layout["top_y"])
 	var row2_y: float = float(_layout["row2_y"])
 	var bar_y: float = float(_layout["bar_y"])
 	var label_y: float = float(_layout["label_y"])
-	var toast_y: float = float(_layout["toast_y"])
 
-	# 顶栏
-	NPTheme.text_centered(self, Vector2(w / 2.0, top_y), title, 34, NPTheme.color(NPTheme.TEXT_DARK))
-	# 第二行：爱心 / 目标 / 计时
+	# ── A 标题栏：设置 64×44 | 第 N 关 | 计时（右对齐）
+	var title_w: float = w - 200.0
+	NPTheme.text_centered(self, Vector2(w / 2.0, top_y),
+		NPTheme.fit_text(title, 34, title_w, NPTheme.WEIGHT_BOLD), 34,
+		NPTheme.color(NPTheme.TEXT_DARK), title_w, NPTheme.WEIGHT_BOLD)
+	NPTheme.text_right(self, w - 20.0, top_y, timer_text, 24,
+		NPTheme.color(NPTheme.TEXT_DIM), 110.0)
+
+	# ── B 状态栏：爱心（左上） + 目标 / 道具短标签
 	var err_p: float = clampf(_life_error_t / LIFE_ERROR_DUR, 0.0, 1.0)
 	if err_p > 0.0:
 		# 扣血瞬间整排爱心背后闪一层红色，明确提示「刚刚错了」
-		NPTheme.box(self, Rect2(8.0, row2_y - 25.0, float(lives_total) * 30.0 + 12.0, 50.0), 12,
+		NPTheme.box(self, Rect2(12.0, row2_y - 25.0, float(lives_total) * 30.0 + 8.0, 50.0), 12,
 			NPTheme.color(NPTheme.ERROR_BG, 0.32 * err_p), Color(1.0, 1.0, 1.0, 0.0), 0.0)
 	for i in range(lives_total):
 		var lost: bool = i >= lives_current
 		var is_err: bool = i == _life_error_index and err_p > 0.0
-		var cx: float = 34.0 + i * 30.0
+		var cx: float = 20.0 + 15.0 + i * 30.0
 		var s: float = 1.0
 		if is_err:
 			cx += sin(_life_error_t * 70.0) * 4.0 * err_p
@@ -649,18 +702,20 @@ func _draw() -> void:
 				NPTheme.color(NPTheme.ERROR_BG, 0.9 * err_p), 3.0)
 			NPTheme.text_centered(self, Vector2(cx, row2_y - 24.0), "-1", 20,
 				NPTheme.color(NPTheme.ERROR_BG, err_p), 40.0)
-	NPTheme.text_centered(self, Vector2(w / 2.0, row2_y), _gameplay_line(), 18, NPTheme.color(NPTheme.TEXT_DIM), 360.0)
-	NPTheme.text_centered(self, Vector2(w - 80.0, row2_y), timer_text, 28, NPTheme.color(NPTheme.TEXT_DIM), 160.0)
+	# 目标 / 道具：接在爱心右侧，短标签，超宽才截断（长文案一律进 toast）
+	var meta_x: float = 20.0 + float(lives_total) * 30.0 + 16.0
+	var meta_w: float = maxf(120.0, w - 140.0 - meta_x)
+	if not meta_upper.is_empty():
+		NPTheme.text_left(self, meta_x, row2_y, NPTheme.fit_text(meta_upper, 16, meta_w),
+			16, NPTheme.color(NPTheme.TEXT_DIM), meta_w)
 
-	_draw_progress(bar_y, label_y)
+	# ── C 进度：双色条 + 右侧百分比，说明行在下方（toast 出现时淡出）
+	var label_alpha: float = 1.0
 	if toast_left > 0.0:
-		var tw: float = minf(560.0, w - 80.0)
-		NPTheme.box(self, Rect2(w / 2.0 - tw / 2.0, toast_y - 22.0, tw, 44.0), 22,
-			NPTheme.color(NPTheme.BTN_BG), NPTheme.color(NPTheme.BORDER), 2.0)
-		NPTheme.text_centered(self, Vector2(w / 2.0, toast_y), toast_text, 22, NPTheme.color(NPTheme.TEXT_DARK), tw - 24.0)
-
-	_draw_meta_line(meta_upper, float(_layout["header_bottom"]), float(_layout["board_top"]))
-	_draw_meta_line(meta_lower, float(_layout["board_bottom"]), float(_layout["footer_top"]))
+		label_alpha = 1.0 - clampf((1.2 - toast_left) / 0.12, 0.0, 1.0)
+	_draw_progress(bar_y, label_y, label_alpha)
+	if toast_left > 0.0:
+		_draw_toast(w)
 
 	# 弹窗按钮归弹窗自己画（顺序压在遮罩之上），这里只画常驻按钮
 	var modal_spec: Dictionary = _modal_spec()
@@ -692,15 +747,17 @@ func _draw_modal(spec: Dictionary) -> void:
 func _draw_title() -> void:
 	var w: float = float(_layout["w"])
 	var h: float = float(_layout["h"])
-	NPTheme.text_centered(self, Vector2(w / 2.0, h * 0.30), "数 字 路 径", 58, NPTheme.color(NPTheme.TEXT_DARK))
-	NPTheme.text_centered(self, Vector2(w / 2.0, h * 0.30 + 68.0),
-		"从 1 连到 100 · 八方向相邻", 22, NPTheme.color(NPTheme.TEXT_DIM))
-	NPTheme.text_centered(self, Vector2(w / 2.0, h * 0.42),
-		"每关 %d 次错误 · %d 次提示" % [Rules.MAX_ERRORS, Rules.HINT_BUDGET], 18, NPTheme.color(NPTheme.TEXT_MUTED))
+	# 标题用字距而不是全角空格：「数 字 路 径」→「数字路径」+ tracking 4
+	NPTheme.text_centered_tracked(self, Vector2(w / 2.0, float(_layout["title_y"])),
+		"数字路径", 58, NPTheme.color(NPTheme.TEXT_DARK), 4.0, NPTheme.WEIGHT_BOLD)
+	NPTheme.text_centered(self, Vector2(w / 2.0, float(_layout["title_sub_y"])),
+		"从 1 连到 100", 22, NPTheme.color(NPTheme.TEXT_DIM))
+	NPTheme.text_centered(self, Vector2(w / 2.0, float(_layout["title_caption_y"])),
+		"八方向相邻的数字解谜", 18, NPTheme.color(NPTheme.TEXT_MUTED))
 	_draw_button(_btns["title_start"])
 	_draw_button(_btns["title_settings"])
-	NPTheme.text_centered(self, Vector2(w / 2.0, h - 80.0),
-		"点关卡按钮开始新的一局", 18, NPTheme.color(NPTheme.TEXT_MUTED))
+	NPTheme.text_centered(self, Vector2(w / 2.0, h - 46.0),
+		"本次为第 %d 关" % title_level_no, 14, NPTheme.color(NPTheme.TEXT_MUTED))
 
 
 func _draw_settings() -> void:
@@ -708,9 +765,10 @@ func _draw_settings() -> void:
 	var w: float = float(_layout["w"])
 	var m: Dictionary = _settings_metrics()
 	var panel: Rect2 = m["panel"]
-	_draw_panel(panel.position.x + panel.size.x / 2.0, panel.position.y + panel.size.y / 2.0,
-		panel.size.x, panel.size.y)
-	NPTheme.text_centered(self, Vector2(w / 2.0, float(m["title_y"])), "设 置", 38, NPTheme.color(NPTheme.TEXT_DARK))
+	NPTheme.soft_shadow(self, panel, 20.0, Vector2(0, 2), 2.0, 1.0)
+	NPTheme.box(self, panel, 20.0, NPTheme.color(NPTheme.BTN_BG), NPTheme.color(NPTheme.BORDER), 3.0)
+	NPTheme.text_centered_tracked(self, Vector2(w / 2.0, float(m["title_y"])),
+		"设置", 38, NPTheme.color(NPTheme.TEXT_DARK), 6.0, NPTheme.WEIGHT_BOLD)
 	var labels: Array = ["音乐", "音效", "震动"]
 	var states: Array = [music_on, sound_on, vibration_on]
 	for i in range(3):
@@ -718,17 +776,22 @@ func _draw_settings() -> void:
 		if not _btns.has(key):
 			continue
 		var r: Rect2 = _btns[key]["rect"]
-		NPTheme.box(self, r, 12.0, NPTheme.color("#FFFFFF"), NPTheme.color(NPTheme.BORDER), 1.5)
-		NPTheme.text_centered(self, Vector2(r.position.x + 92.0, r.position.y + r.size.y / 2.0),
-			String(labels[i]), 24, NPTheme.color(NPTheme.TEXT_DARK), 160.0)
-		var pill: Rect2 = Rect2(r.position.x + r.size.x - 128.0, r.position.y + 8.0, 112.0, r.size.y - 16.0)
+		# 不再画独立白卡：分组靠 1px BORDER 底线（「声音」音乐/音效 → 「反馈」震动）
+		if i == 2:
+			var dy: float = r.position.y - 30.0
+			draw_line(Vector2(r.position.x, dy), Vector2(r.end.x, dy), NPTheme.color(NPTheme.BORDER, 0.85), 1.0)
+		NPTheme.text_left(self, r.position.x + 28.0, r.position.y + r.size.y / 2.0,
+			String(labels[i]), 24, NPTheme.color(NPTheme.TEXT_DARK), 120.0)
 		var on: bool = bool(states[i])
-		NPTheme.box(self, pill, 12.0,
-			NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.BTN_BG_OFF),
-			NPTheme.color(NPTheme.BORDER), 1.5)
-		NPTheme.text_centered(self, pill.position + pill.size / 2.0, "开" if on else "关", 22,
-			NPTheme.color(NPTheme.PRIMARY_TEXT if on else NPTheme.TEXT_MUTED), pill.size.x)
-	# 音量滑块：轨道 + 已填充 + 旋钮 + 百分比（关掉开关时保留数值，只用灰色提示）
+		var tw: float = 44.0
+		var th: float = 24.0
+		var tg := Rect2(r.end.x - 24.0 - tw, r.position.y + (r.size.y - th) / 2.0, tw, th)
+		NPTheme.round_rect(self, tg, th / 2.0,
+			NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.TOGGLE_OFF))
+		var knob_r: float = 10.0
+		var kx: float = tg.end.x - 2.0 - knob_r if on else tg.position.x + 2.0 + knob_r
+		draw_circle(Vector2(kx, tg.position.y + th / 2.0), knob_r, NPTheme.color(NPTheme.PAPER))
+	# 音量滑块：10 高轨道 + PRIMARY_BG 填充 + 18 钮（拖动时放大 1.15）
 	for i in range(2):
 		var vkey: String = "set_vol_%d" % i
 		if not _btns.has(vkey):
@@ -737,72 +800,96 @@ func _draw_settings() -> void:
 		var bar: Rect2 = _vol_bar_rect(vr)
 		var v: float = music_volume if i == 0 else sfx_volume
 		var on: bool = music_on if i == 0 else sound_on
-		NPTheme.box(self, bar, 5.0, NPTheme.color(NPTheme.BAR_BG), NPTheme.color(NPTheme.BAR_BORDER), 1.0)
+		NPTheme.round_rect(self, bar, 5.0, NPTheme.color(NPTheme.BAR_BG))
 		var fw: float = bar.size.x * clampf(v, 0.0, 1.0)
 		if fw > 1.0:
 			NPTheme.round_rect(self, Rect2(bar.position.x, bar.position.y, fw, bar.size.y), 5.0,
-				NPTheme.color(NPTheme.BAR_FILL if on else NPTheme.TEXT_MUTED))
+				NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.TEXT_MUTED))
 		var knob := Vector2(bar.position.x + fw, bar.position.y + bar.size.y / 2.0)
-		draw_circle(knob, 11.0, NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.BTN_BG_OFF))
-		draw_arc(knob, 11.0, 0.0, TAU, 24, NPTheme.color(NPTheme.BORDER), 2.0)
-		NPTheme.text_centered(self, Vector2(vr.position.x + 484.0, knob.y),
-			"%d%%" % roundi(v * 100.0), 18,
-			NPTheme.color(NPTheme.TEXT_DIM if on else NPTheme.TEXT_MUTED), 64.0)
+		var kr: float = 9.0 * (1.15 if _vol_drag == i else 1.0)
+		draw_circle(knob, kr + 2.0, NPTheme.color(NPTheme.PAPER))
+		draw_circle(knob, kr, NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.BTN_BG_OFF))
+		NPTheme.text_right(self, vr.end.x - 24.0, knob.y,
+			"%d%%" % roundi(v * 100.0), 18, NPTheme.color(NPTheme.TEXT_DIM if on else NPTheme.TEXT_MUTED), 56.0)
 	if not settings_from_title:
 		_draw_button(_btns["set_restart"])
 		_draw_button(_btns["set_exit"])
 
 
-func _draw_progress(bar_y: float, label_y: float) -> void:
+func _draw_progress(bar_y: float, label_y: float, label_alpha: float = 1.0) -> void:
 	var bw: float = float(_layout["bar_w"])
 	var w: float = float(_layout["w"])
-	var g_rect := Rect2(w / 2.0 - bw / 2.0, bar_y - 8.0, bw, 16.0)
-	NPTheme.box(self, g_rect, 8.0, NPTheme.color(NPTheme.BAR_BG), NPTheme.color(NPTheme.BAR_BORDER), 1.0)
-	var ratio_filled: float = float(_progress_filled) / float(maxi(_progress_total, 1))
-	var ratio_linked: float = float(_progress_linked) / float(maxi(_progress_total, 1))
-	ratio_filled = clampf(ratio_filled, 0.0, 1.0)
-	ratio_linked = clampf(ratio_linked, 0.0, 1.0)
+	# 右侧留 60 给百分比：数字位数变化时不会让条宽跳动
+	var track_w: float = maxf(60.0, bw - 60.0)
+	var track := Rect2(w / 2.0 - bw / 2.0, bar_y - 8.0, track_w, 16.0)
+	NPTheme.box(self, track, 8.0, NPTheme.color(NPTheme.BAR_BG), NPTheme.color(NPTheme.BAR_BORDER), 1.0)
+	var ratio_filled: float = clampf(float(_progress_filled) / float(maxi(_progress_total, 1)), 0.0, 1.0)
+	var ratio_linked: float = clampf(float(_progress_linked) / float(maxi(_progress_total, 1)), 0.0, 1.0)
+	# 两层语义拆开：已填 = 暖灰，已连线 = 路径蓝（与棋盘同色），对比 1.41:1 → 2.7:1
 	if ratio_filled > 0.0:
-		NPTheme.round_rect(self, Rect2(g_rect.position.x, bar_y - 5.0, bw * ratio_filled, 10.0),
-			5.0, NPTheme.color(NPTheme.BAR_FILL, 120.0 / 255.0))
+		NPTheme.round_rect(self, Rect2(track.position.x, bar_y - 5.0, track_w * ratio_filled, 10.0),
+			5.0, NPTheme.color(NPTheme.BAR_FILLED))
 	if ratio_linked > 0.0:
-		NPTheme.round_rect(self, Rect2(g_rect.position.x, bar_y - 5.0, bw * ratio_linked, 10.0),
-			5.0, NPTheme.color(NPTheme.BAR_FILL))
-	if ratio_linked > 0.0 and ratio_linked < ratio_filled:
-		draw_rect(Rect2(g_rect.position.x + bw * ratio_linked - 1.0, bar_y - 5.0, 2.0, 10.0), NPTheme.color(NPTheme.BTN_BG))
+		NPTheme.round_rect(self, Rect2(track.position.x, bar_y - 5.0, track_w * ratio_linked, 10.0),
+			5.0, NPTheme.color(NPTheme.BAR_LINKED))
+	NPTheme.text_right(self, track.end.x + 52.0, bar_y, "%d%%" % roundi(ratio_filled * 100.0),
+		16, NPTheme.color(NPTheme.TEXT_DIM), 48.0)
 
-	var head: String = "已填 %d/%d · 已连线 %d/%d" % [_progress_filled, _progress_total, _progress_linked, _progress_total]
-	var parts: Array = []
-	for seg in _segments:
-		parts.append(str(seg[0]) if int(seg[0]) == int(seg[1]) else "%d-%d" % [int(seg[0]), int(seg[1])])
-	var ranges: String = "  ".join(parts)
-	var label_text: String = head
-	if _segments.size() >= 2 and not ranges.is_empty():
-		label_text = "%s · %s" % [head, ranges]
-	# 100 格的连续段列表很长，必须按可用宽度截断，否则会溢出屏幕两侧
-	label_text = NPTheme.fit_text(label_text, 18, bw - 12.0)
-	NPTheme.text_centered(self, Vector2(w / 2.0, label_y), label_text, 18, NPTheme.color(NPTheme.TEXT_DARK), bw)
-
-
-func _draw_meta_line(text: String, upper_y: float, lower_y: float) -> void:
-	if text.is_empty():
+	# 说明行只报「已连线」，线段列表删除（超长时是 `…18-…` 这样的噪声）；
+	# 「还有 N 段没连」的语义由 toast 承接（见 game_controller._after_change）。
+	if label_alpha <= 0.01:
 		return
-	var y: float = (upper_y + lower_y) / 2.0
-	var cw: float = float(_layout["w"]) - 80.0
-	if cw <= 0.0 or y < 0.0 or y > size.y:
-		return
-	NPTheme.box(self, Rect2(float(_layout["w"]) / 2.0 - cw / 2.0, y - 15.0, cw, 30.0), 10,
-		NPTheme.color(NPTheme.PANEL, 230.0 / 255.0), NPTheme.color("#E8DCC2"), 1.0)
-	NPTheme.text_centered(self, Vector2(float(_layout["w"]) / 2.0, y), text, 16, NPTheme.color(NPTheme.TEXT_DIM), cw - 24.0)
+	var label_text: String = "已连线 %d / %d" % [_progress_linked, _progress_total]
+	NPTheme.text_left(self, track.position.x, label_y, label_text, 16,
+		NPTheme.color(NPTheme.TEXT_DIM, label_alpha), track_w)
+
+
+## toast 浮层：压在同一行进度说明上，不预留常驻槽位（省下的 82px 已还给棋盘）
+func _draw_toast(w: float) -> void:
+	var tw: float = minf(560.0, w - 80.0)
+	var th: float = float(_layout.get("toast_h", 40.0))
+	var ty: float = float(_layout["toast_y"])
+	var rect := Rect2(w / 2.0 - tw / 2.0, ty - th / 2.0, tw, th)
+	NPTheme.soft_shadow(self, rect, th / 2.0, Vector2(0, 2), 2.0, 0.8)
+	NPTheme.box(self, rect, th / 2.0, NPTheme.color(NPTheme.BTN_BG), NPTheme.color(NPTheme.BORDER), 2.0)
+	NPTheme.text_centered(self, rect.position + rect.size / 2.0,
+		NPTheme.fit_text(toast_text, 20, tw - 28.0), 20, NPTheme.color(NPTheme.TEXT_DARK), tw - 28.0)
+
+
+## 绘制与命中必须同源：_draw_button 只能从这里取矩形（verify_visual 逐按钮比对）
+func _button_rect(info: Dictionary) -> Rect2:
+	return info["rect"]
 
 
 func _draw_button(info: Dictionary) -> void:
-	var r: Rect2 = info["rect"]
-	var primary: bool = bool(info["primary"])
-	var enabled: bool = bool(info["enabled"])
-	var fill: Color = NPTheme.color(NPTheme.PRIMARY_BG if primary else (NPTheme.BTN_BG if enabled else NPTheme.BTN_BG_OFF))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var r: Rect2 = _button_rect(info)
+	var primary: bool = bool(info.get("primary", false))
+	var danger: bool = bool(info.get("danger", false))
+	var enabled: bool = bool(info.get("enabled", true))
+	var fill: Color = NPTheme.color(NPTheme.BTN_BG)
 	var line: Color = NPTheme.color(NPTheme.BORDER)
-	NPTheme.box(self, r, 12.0, fill, line, 2.0)
-	var text_col: Color = NPTheme.color(NPTheme.PRIMARY_TEXT if primary else (NPTheme.BTN_TEXT if enabled else NPTheme.TEXT_MUTED))
+	var text_col: Color = NPTheme.color(NPTheme.BTN_TEXT)
+	var border_w: float = 1.5
+	if primary:
+		fill = NPTheme.color(NPTheme.PRIMARY_BG)
+		text_col = NPTheme.color(NPTheme.PRIMARY_TEXT)
+		border_w = 2.0
+	elif danger:
+		# 破坏性操作：灰底 + 红字 + 淡红描边，视觉权重低于主按钮
+		text_col = NPTheme.color(NPTheme.DANGER_TEXT)
+		line = NPTheme.color(NPTheme.DANGER_BORDER)
+	elif not enabled:
+		fill = NPTheme.color(NPTheme.BTN_BG_OFF)
+		text_col = NPTheme.color(NPTheme.TEXT_MUTED)
+	# 按下态：只缩绘制，rect 不动（触控命中 == 绘制矩形）
+	var pressed: bool = String(info.get("key", "")) == _pressed_key and _pressed_t > 0.0
+	if pressed:
+		draw_set_transform(r.position + r.size / 2.0, 0.0, Vector2(0.97, 0.97))
+		r = Rect2(-r.size / 2.0, r.size)
+	if primary:
+		NPTheme.soft_shadow(self, r, 12.0, Vector2(0, 2), 2.0, 0.9)
+	NPTheme.box(self, r, 12.0, fill, line, border_w)
 	var fs: int = 20 if int(r.size.y) <= 44 else (24 if int(r.size.y) <= 72 else 26)
 	NPTheme.text_centered(self, r.position + r.size / 2.0, String(info["text"]), fs, text_col, r.size.x)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

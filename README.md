@@ -64,6 +64,9 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 # 核心逻辑 + 关卡数据 + 输入链路 + 棋盘池 + 排版断言 + 音量滑块（headless）
 "$GODOT" --headless --path . --script res://tools/tests/verify_core.gd
 
+# 视觉回归：色板 / WCAG 对比度 / 绘制矩形==命中矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号不越盘
+"$GODOT" --headless --path . --script res://tools/tests/verify_visual.gd
+
 # 音频资源与双总线：OGG 时长/循环开关、Music/SFX 总线、线性音量→dB 映射
 "$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd
 
@@ -84,7 +87,9 @@ python experiments/logic_solver/verify_parity.py
 
 ```
 [verify] digital-path 核心逻辑回归开始
-[verify] 共 3501 项断言，失败 0 项
+[verify] 共 3525 项断言，失败 0 项
+
+[visual] 共 453 项断言，失败 0 项
 
 === verify_audio ===
 --- 24 断言通过 / 0 失败 ---
@@ -102,6 +107,13 @@ python experiments/logic_solver/verify_parity.py
 回归覆盖：棋盘规则、唯一解/可完成性、布局纯函数、拖拽落子端到端、错误扣血与计时启动条件、标题页与设置面板命中、音量滑块按下/拖动/松手链路（设置 → Music/SFX 总线 → HUD 回显）、弹窗互斥与按钮回调（结算弹窗停留不自动跳关、弹窗期间音乐压低）、具名类型契约（邻接表边界、统计字段键集、特征与分档派生）、5 张池的取补平衡、生成器产出合法性（含求解统计字段）、长文本截断与面板排版、特殊关编号映射与规则轮换、坏数据校验拦截（非整数/路径断裂/钥匙锁序）、165 关预生成池逐关完整解重放、预生成池连续 100 张取牌压测、特殊关×钥匙锁×撤销×提示组合、调试参数解析与 --debug 行为。
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
+
+视觉回归（`verify_visual.gd`，453 项）断言：37 个语义色常量齐全且是合法 hex、WCAG 对比度（玩家数字 ≥4.5、线索 ≥7、辅助文字 ≥4.5、空格圆环落在 1.4–2.2、两层进度条 ≥2.5）、
+每个按钮的绘制矩形与命中矩形同源且不越出内容区、按下态不改 `_btns` 的 rect、顶区 9 组元素两两不互压、toast 浮层不进棋盘、三类弹窗在 560/720/1080 × 900/1280/2340 下整块不越界、
+动效 2 秒内清空且动效期间按钮矩形不变、**同一块棋盘只有一个字号**（按盘上最长标签定档，2/3 位混排不出现大小两档），且 s∈{28,46,55,64} × 最长标签∈{9,97,199} 实测字宽都不越盘；
+**连接带几何**（4 尺寸 × 正交/斜向）：带子不逼近格心（≥0.85r）、中段半宽 == `line_width/2`、最宽处 ≤ 0.75r、
+收口角点 ≤ `r + 半个环宽`（保证「带子被盘面切断」的接缝永远藏在盘环下），且正交与斜向同宽。截图样张用 `tools/capture.gd` 重拍（`docs/screenshots/`；`--trace=N` 自动拖出 1..N 号路径，`--hold=1` 停在拖动态）；
+性能用 `tools/probe_perf.gd` 实测（带窗口跑，关垂直同步）：静止 277 draw call / 2.4 ms，动效峰值 327 / 11.4 ms，均在 420 / 16.6 ms 预算内。
 
 难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、censored、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变、配置缺失时 `evaluate()` 返回空而不产出假档位；`verify_parity.py` 用 Python 重新计算同一份 golden（含边界样本），三方实现必须一致。
 
