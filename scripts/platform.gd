@@ -15,6 +15,7 @@ const MUSIC_FILE := "user://number-path-music-on.txt"
 const VIBRATION_FILE := "user://number-path-vibration-on.txt"
 const MUSIC_VOLUME_FILE := "user://number-path-music-volume.txt"
 const SFX_VOLUME_FILE := "user://number-path-sfx-volume.txt"
+const TUTORIAL_FILE := "user://number-path-tutorial-seen.txt"
 
 const DEFAULT_MUSIC_VOLUME := 0.65
 const DEFAULT_SFX_VOLUME := 0.8
@@ -26,6 +27,7 @@ var _music_cache: Variant = null
 var _vibration_cache: Variant = null
 var _music_volume_cache: Variant = null
 var _sfx_volume_cache: Variant = null
+var _tutorial_cache: Variant = null
 
 
 static func get_instance():
@@ -78,6 +80,22 @@ func is_vibration_on() -> bool:
 func set_vibration_on(value: bool) -> void:
 	_vibration_cache = value
 	_write_bool(VIBRATION_FILE, value)
+
+
+# ---------- 首次引导 ----------
+
+## 引导只出现一次：看过（或主动跳过）就落一个文件，之后不再打扰。
+## 与其它开关一样用纯文本单文件，缺失即「没看过」，老玩家升级后正好看一次。
+func is_tutorial_seen() -> bool:
+	if _tutorial_cache != null:
+		return bool(_tutorial_cache)
+	_tutorial_cache = _read_bool(TUTORIAL_FILE, false)
+	return bool(_tutorial_cache)
+
+
+func set_tutorial_seen(value: bool) -> void:
+	_tutorial_cache = value
+	_write_bool(TUTORIAL_FILE, value)
 
 
 # ---------- 音量（线性 0–1，转 dB 由 AudioManager 负责） ----------

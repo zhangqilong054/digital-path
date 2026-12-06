@@ -58,7 +58,7 @@
 | `data/levels.json` | `6fbfc60f84f4808755d663fd932abcc49fd0a3f959746360bc3caf7898bbe3ee` |
 | `data/levels-pool.json` | `ef8fef11c7b52c5d8ab1371158d74d87f4aacd388f945117344ed78faa9227bf` |
 
-4. 复测时机：每次修改生成器 / 棋盘 / 关卡数据之后都跑一遍 `tools/tests/verify_core.gd`；断言数只增不减，新增断言按新总数记录（当前 3525/0，另需同时跑 `verify_visual.gd` 512/0 与 `verify_audio.gd` 24/0）。
+4. 复测时机：每次修改生成器 / 棋盘 / 关卡数据之后都跑一遍 `tools/tests/verify_core.gd`；断言数只增不减，新增断言按新总数记录（当前 3525/0，另需同时跑 `verify_visual.gd` 627/0 与 `verify_audio.gd` 24/0）。
 
 ---
 

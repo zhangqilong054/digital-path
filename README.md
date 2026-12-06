@@ -22,6 +22,7 @@ Godot 4 实现，界面全部代码自绘，关卡由程序生成并校验唯一
   - 第 10/20/30… 关：**倍数关**，显示编号为底数的倍数（底数按 2→3 轮换），如第 10 关连 2 的倍数 2→4→…→200。
 - **星级**：按用时、提示次数、错误次数评 3★ / 2★ / 1★，目标时间随难度为 75s / 90s / 110s（2★ 上限为目标的 1.6 倍）。
 - **计时**：空盘不计时，第一次落子、连线或擦除后才开始。
+- **首关引导**：第 1 关第一次进入时弹 3 步（按住拖动 → 轻点擦除 → 钥匙与锁），可跳过；看完或跳过都记为「已看过」，之后不再出现（标记存在 `user://number-path-tutorial-seen.txt`）。
 
 ## 运行
 
@@ -41,7 +42,34 @@ godot --path . -- --board=3
 godot --path . -- --level=10 --board=2 --debug
 ```
 
-`--` 之后的参数才传给游戏本体。`--level` 只控制显示关卡号与特殊规则，`--board`（1 起）选择静态包第 N 关的棋盘内容；两者可自由组合，不带参数则正常进标题页。
+`--` 之后的参数才传给游戏本体。`--level` 只控制显示关卡号与特殊规则，`--board`（1 起）选择静态包第 N 关的棋盘内容；两者可自由组合，不带参数则正常进标题页。`--notut` 关掉首关的三步引导（截图与自动化用，否则模态会挡住棋盘）。
+
+## 构建与导出
+
+`export_presets.cfg` 里有 **Windows Desktop** 与 **Android** 两套预设，产物写进 `build/`（已在 `.gitignore`）。两套都排除 `docs/ tools/ experiments/ .workbuddy/`，截图与回归脚本不会进包（2.75 MB 的 pck 里只有运行时资源）。
+
+```bash
+# 需要先装对应版本的导出模板（编辑器 → 管理导出模板），本机路径：
+#   ~/AppData/Roaming/Godot/export_templates/4.7.2.stable/
+godot --headless --path . --export-release "Windows Desktop" build/windows/digital-path.exe
+godot --headless --path . --export-release "Android" build/android/digital-path.apk
+
+# 只打包资源、不生成可执行文件：不需要导出模板，可用来验证预设本身是否可用
+godot --headless --path . --export-pack "Windows Desktop" build/windows/game.pck
+```
+
+Android 预设固定 `arm64-v8a`、`package/unique_name=com.zhangqilong.digitalpath`，`keystore/*` 相关字段留空 —— 出正式包前需要补 debug/release 密钥库，否则只能用默认调试签名。Android 还需要 Android SDK 与 JDK，未安装时导出会在配置检查阶段直接报错。
+
+图标与启动画面都是**生成物**，源文件是矢量图：
+
+```bash
+# icon.svg（512×512 母版）+ assets/brand/splash.svg
+#   → icon.ico（16/32/48/64/128/256）+ assets/brand/splash.png + docs/screenshots/icon-sizes.png
+godot --headless --path . --script res://tools/gen_icon.gd
+```
+
+改图形只改 SVG，不要手改 `icon.ico` / `splash.png`。脚本会把写出的 ICO 回读一遍、逐条解码 PNG 并核对尺寸（Godot 没有 ICO 写入 API，容器是手工拼的，必须自校验）。
+启动画面只接受 **PNG**（引擎明确拒绝 SVG），底色在 `project.godot` 的 `boot_splash/bg_color`，必须等于主题 `CANVAS` —— 不一致会在第一帧前闪一下别的颜色，`verify_visual` 有断言守着。
 
 ## 关卡从哪来
 
@@ -89,7 +117,7 @@ python experiments/logic_solver/verify_parity.py
 [verify] digital-path 核心逻辑回归开始
 [verify] 共 3525 项断言，失败 0 项
 
-[visual] 共 512 项断言，失败 0 项
+[visual] 共 627 项断言，失败 0 项
 
 === verify_audio ===
 --- 24 断言通过 / 0 失败 ---
@@ -108,8 +136,8 @@ python experiments/logic_solver/verify_parity.py
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
-视觉回归（`verify_visual.gd`，512 项）断言：37 个语义色常量齐全且是合法 hex、WCAG 对比度（玩家数字 ≥4.5、线索 ≥7、辅助文字 ≥4.5、空格圆环落在 1.4–2.2、两层进度条 ≥2.5）、
-每个按钮的绘制矩形与命中矩形同源且不越出内容区、按下态不改 `_btns` 的 rect、顶区 9 组元素两两不互压、toast 浮层不进棋盘、三类弹窗在 560/720/1080 × 900/1280/2340 下整块不越界、
+视觉回归（`verify_visual.gd`，627 项）断言：37 个语义色常量齐全且是合法 hex、WCAG 对比度（玩家数字 ≥4.5、线索 ≥7、辅助文字 ≥4.5、空格圆环落在 1.4–2.2、两层进度条 ≥2.5）、
+每个按钮的绘制矩形与命中矩形同源且不越出内容区、按下态不改 `_btns` 的 rect、顶区 9 组元素两两不互压、toast 浮层不进棋盘、三类结算/确认弹窗在 560/720/1080 × 900/1280/2340 下整块不越界、
 动效 2 秒内清空且动效期间按钮矩形不变、**同一块棋盘只有一个字号**（按盘上最长标签定档，2/3 位混排不出现大小两档），且 s∈{28,46,55,64} × 最长标签∈{9,97,199} 实测字宽都不越盘；
 **连接带几何**（4 尺寸 × 正交/斜向）：带子不逼近格心（≥0.85r）、中段半宽 == `line_width/2`、最宽处 ≤ 0.75r、
 收口角点 ≤ `r + 半个环宽`（保证「带子被盘面切断」的接缝永远藏在盘环下）；张开角按方向分档（正交 38° / 斜向 30°），
@@ -118,6 +146,7 @@ python experiments/logic_solver/verify_parity.py
 `--viewport=WxH` 走离屏视口——窗口高度会被桌面钳住，720×2340 只能这样拍）；`compare-before-after.png` 是同一关同一状态（已填 73/100）的改造前后并排图。
 性能用 `tools/probe_perf.gd` 实测（带窗口跑、关垂直同步，720×900 第 5 关）：静止 **277** draw call / 2.6–3.1 ms，动效峰值 **323–330** / 8.7–11.4 ms，
 均在 420 / 16.6 ms 预算内。draw call 的静止值恒定，动效均值与帧时间随采样帧命中的动效组合、后台负载浮动（±10%），只看峰值是否越预算，不比单点数值。
+品牌资产组守「启动底色 == CANVAS」「启动画面必须 PNG」「图标资源存在」；首关引导组在 360/390/720/900 四档宽度逐一步量 3 步文案字宽与面板/按钮边界，并用真场景验「弹出 → 翻页 → 收尾 → 不再弹 → 跳过也落标记」及「引导期间点棋盘不启动笔画」。
 
 难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、censored、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变、配置缺失时 `evaluate()` 返回空而不产出假档位；`verify_parity.py` 用 Python 重新计算同一份 golden（含边界样本），三方实现必须一致。
 
@@ -182,7 +211,7 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/game_controller.gd` | 主控：装配视图、输入分发、计时与结算 |
 | `scripts/core/level_session.gd` | 关卡来源：静态包 + 预生成池 + 关卡号 + 特殊规则 |
 | `scripts/core/stroke_input.gd` | 笔画状态机（press→move→release 事件化，不碰 UI） |
-| `scripts/cli_args.gd` | 调试参数解析（--level / --board / --debug） |
+| `scripts/cli_args.gd` | 调试参数解析（--level / --board / --debug / --notut） |
 | `scripts/core/board.gd` | 棋盘状态机：落子/擦除/连线/撤销/冲突/线段 |
 | `scripts/core/grid.gd` | 网格几何；邻接表为 `Dictionary[int, PackedInt32Array]`，越界查询返回空表 |
 | `scripts/core/items.gd` | 钥匙 / 锁派生 |
@@ -198,12 +227,15 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `scripts/core/sequence_rule.gd` | 特殊关编号映射层（等差 / 倍数，纯显示层） |
 | `scripts/core/layout.gd` | 纯函数布局计算，供 HUD 与回归共用 |
 | `scripts/ui/hud.gd` | 全自绘 HUD：标题页 / 设置 / 结算 / 命中测试（弹窗外观见 `overlay.gd`） |
-| `scripts/ui/overlay.gd` | 通用模态描述：面板、标题、文字行、按钮几何与文案 |
+| `scripts/ui/overlay.gd` | 通用模态描述：面板、标题、文字行、按钮几何与文案（含首关三步引导文案） |
 | `scripts/ui/board_view.gd` | 棋盘绘制：格子、数字、连线、动效 |
 | `scripts/ui/theme.gd` | 色板、圆角矩形、文字绘制与截断 |
 | `scripts/audio/audio_manager.gd` | 音频播放层：BGM 资源 + 音效合成 + Music/SFX 双总线 + 音量与淡入淡出 |
-| `scripts/platform.gd` | 平台适配层：设置持久化（三开关 + 两路音量）/ 震动 |
+| `scripts/platform.gd` | 平台适配层：设置持久化（三开关 + 两路音量 + 引导已读）/ 震动 |
 | `assets/audio/music/bgm_main.ogg` | 背景音乐：170.5 s 无缝循环（Vorbis q5，导入已开 loop） |
+| `icon.svg` / `icon.ico` | 应用图标：512×512 矢量母版 + 6 尺寸 ICO（`tools/gen_icon.gd` 生成） |
+| `assets/brand/splash.svg` / `.png` | 启动画面：矢量源 + 引擎要求的 PNG 产物 |
+| `export_presets.cfg` | 导出预设：Windows Desktop + Android（排除 docs/tools/experiments） |
 | `default_bus_layout.tres` | 音频总线布局：Master ← Music / SFX |
 | `data/levels.json` | 静态 24 关（48~56 线索） |
 | `data/levels-pool.json` | 预生成 165 关（60 线索） |
@@ -217,10 +249,12 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `tools/tests/verify_difficulty.gd` | 难度模型一致性回归 |
 | `tools/tests/verify_audio.gd` | 音频资源 / 双总线 / 音量映射静态回归 |
 | `tools/tests/verify_generation_distribution.gd` | 生成分布 / 位置 Jaccard / 剪枝有效性回归 |
-| `tools/capture.gd` / `tools/probe_perf.gd` | 带窗口运行的截图工具（`--trace=N` / `--viewport=WxH`）与性能探针 |
+| `tools/capture.gd` / `tools/probe_perf.gd` | 带窗口运行的截图工具（`--trace=N` / `--viewport=WxH` / `--tut=N`）与性能探针 |
+| `tools/gen_icon.gd` | 图标生成：SVG → ICO（自校验）+ 启动画面 PNG + 小尺寸预览 |
 | `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
 | `docs/design.md` | 设计文档：现行口径（含难度模型冻结范围、视觉系统 v2） |
 | `docs/visual-upgrade-plan.md` | 视觉升级蓝图与实施记录：色板 / 字号 / 间距的唯一来源 |
+| `docs/visual-v2-1-plan.md` | 视觉 v2.1 方案与施工记录：窄屏修复（P0）/ 响应式边界（P1）/ 产品化（P2） |
 | `docs/experiment-supplement.md` | 数据编码约定（现行规范）+ M1–M5 执行记录与验收模板 |
 | `experiments/reports/README.md` | **实验报告索引**：每份报告的状态、结论落点、复现命令、归档清单 |
 | `experiments/reports/` | 实验报告（运行产物与基线快照只在本地保留，见 `experiments/.gitignore`） |

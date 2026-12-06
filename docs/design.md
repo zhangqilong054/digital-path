@@ -227,7 +227,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
    且百分比宽度写死 56 放不进窄屏。断言：轨道右沿 +4 ≤ 百分比左沿、两条轨道等宽、百分比不越行右边界。
 
 危险操作统一降权重：设置面板的「退出关卡」是灰底红字次级按钮，重开确认里「取消」才是金按钮；
-底栏收成 撤销 / 提示 两枚 220×68（重开只留在设置面板）。回归入口 `tools/tests/verify_visual.gd`（512 项）。
+底栏收成 撤销 / 提示 两枚 220×68（重开只留在设置面板）。回归入口 `tools/tests/verify_visual.gd`（627 项）。
 
 ### 3.12 响应式边界（2026-12-06 定档）
 
@@ -270,6 +270,25 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 窄屏组断言在 `verify_visual.gd` 的 `_verify_narrow()`（`NARROW_WIDTHS = [360, 390, 720, 900]`），
 另含最小支持尺寸自证：360×640 下 `cell ≥ Layout.MIN_CELL(29)`、棋盘不越界、360×800 回到 31。
 
+### 3.13 首关引导与产品化资产（2026-12-06，v2.1 P2）
+
+**引导**：第 1 关第一次进入弹 3 步（按住拖动 → 轻点擦除 → 钥匙与锁），每步只说一件事，文案对照
+`board.gd` 的真实行为写（顺序连线 / 轻点擦除 / 集齐钥匙开锁）。「开始」与「跳过」都收尾，
+看完或跳过都在 `Platform` 落 `user://number-path-tutorial-seen.txt`，之后不再出现。
+触发条件是 `level_no == 1 && !tutorial_seen && !_skip_tutorial`；`--notut`（截图与回归）与
+`capture.gd --tut=N`（拍样张）可绕过。模态复用 `overlay.gd` 的第四种 kind，
+HUD 的 `handle_pointer` 末尾 `return blocks_board()` 天然吞掉引导期间的棋盘点击。
+
+**品牌资产**：`icon.svg` 是 512×512 矢量母版，`tools/gen_icon.gd` 生成 `icon.ico`
+（16/32/48/64/128/256，手工拼 ICO 容器后回读逐条解码自校验）、`assets/brand/splash.png`
+与小尺寸预览；改图形只改 SVG，不手改产物。`project.godot` 的 `boot_splash/bg_color` 必须等于
+`NPTheme.CANVAS`，否则进第一帧前会闪一下别的颜色；引擎不接受 SVG 作启动画面，所以产物是 PNG。
+
+**导出**：`export_presets.cfg` 有 Windows Desktop / Android 两套，均排除
+`docs/ experiments/ tools/ .workbuddy/`，产物落 `build/`（已忽略）。`--export-pack` 已实测可用
+（Windows pck 2.75 MB，只含运行时资源）；完整 exe/apk 需装导出模板，Android 还需 SDK/JDK
+与 debug/release 密钥库。命令见 README「构建与导出」。
+
 ---
 
 ## 4. 已实现功能（与原作对齐）
@@ -290,6 +309,8 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 | 双指标进度条（已填浅金 / 已连线满金 + 分隔线） | 已实现 |
 | 暖纸桌游色板、长屏上下信息条、提示气泡 | 已实现 |
 | 落子 / 连线 / 钥匙 / 错误 / 通关粒子动效 | 已实现 |
+| 首关三步引导（可跳过，只出现一次） | 已实现 |
+| 应用图标 / 启动画面 / Windows + Android 导出预设 | 已实现（完整出包待装模板，见 §3.13） |
 | 音乐 / 音效 / 震动三个开关 + 音乐、音效两条音量滑块 + 重新开始 / 退出关卡 | 已实现 |
 | 特殊关：第 5 的倍数关等差 / 倍数显示映射，逻辑层零改动 | 已实现 |
 | `--level` / `--board` / `--debug` 调试参数 | 已实现 |
@@ -299,6 +320,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 - 取消固定关卡与选关：每次开始随机抽一关内容，不保存进度、不保存棋盘；关卡号只是局数计数，顺序递增。
 - 不再用 `EmbeddedIcons.ts` 的 base64 内嵌图片；Godot 原生导入 PNG，更可靠。
 - 微信小游戏导出尚未配置；`platform.gd` 目前是桌面实现 + 移动端震动分支。
+  Windows Desktop / Android 预设已在 `export_presets.cfg`（见 §3.13），完整出包仍需本机模板与密钥库。
 - 原作的 Web 9:16 letterbox 构建模板、CI 关卡校验 workflow 未移植（关卡数据已在 headless 回归中全量校验）。
 
 ---
@@ -311,7 +333,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd
 
-# 视觉回归：色板 / WCAG 对比度 / 绘制矩形==命中矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号整盘统一且不越盘 / 连接带接缝 / 窄屏降级 / 最小尺寸（512 项）
+# 视觉回归：色板 / WCAG 对比度 / 绘制矩形==命中矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号整盘统一且不越盘 / 连接带接缝 / 窄屏降级 / 最小尺寸 / 引导与品牌资产（627 项）
 "E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_visual.gd
@@ -357,7 +379,7 @@ node tools/stats-levels.mjs --seeds 10 --per 8               # 多种子生成�
 ## 6. 待办
 
 - [ ] 微信小游戏 / 抖音小游戏导出适配（`platform.gd` 替换实现 + 平台 UI 差异）。
-- [ ] 首包体积测量（等小游戏导出可用后执行；仓库内暂无资源预算表，测量结果记录到本文）。
+- [ ] 小游戏首包体积测量（等小游戏导出可用后执行；Windows `--export-pack` 已测得 pck 2.75 MB，见 §3.13）。
 - [ ] 真机试玩：确认特殊关数字显示与规则文案的实机观感；用多人样本复核三档目标时间（当前 75/90/110s 只基于单人 15 关，且该样本最慢 76s、仍未触发降星）。
 - [ ] 更换基线或棋盘尺寸后，重跑 `node tools/calibrate-difficulty.mjs` 并重新生成 `tools/difficulty_golden.json`；
       当前归一化只覆盖 10×10、60 线索分布。

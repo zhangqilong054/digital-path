@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <!-- 启动画面：与 icon.svg 同一组节点，去掉底板（底色由 project.godot 的
+       boot_splash/bg_color 给，避免出现「方块套方块」）。透明底，居中显示。 -->
+  <polyline points="36,225 110,103 186,244 263,116 324,231"
+            fill="none" stroke="#1758C8" stroke-width="16"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#E6B33C" stroke="#C9973C" stroke-opacity="0.55" stroke-width="3">
+    <circle cx="36"  cy="225" r="23"/>
+    <circle cx="110" cy="103" r="37"/>
+    <circle cx="186" cy="244" r="23"/>
+    <circle cx="263" cy="116" r="37"/>
+    <circle cx="324" cy="231" r="23"/>
+  </g>
+</svg>

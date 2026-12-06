@@ -11,10 +11,32 @@ extends RefCounted
 
 const NPTheme = preload("res://scripts/ui/theme.gd")
 
+## 首关引导的三步文案。改这里必须对照 scripts/core/board.gd 的真实行为：
+## 顺序连线（can_place 的 next 判定）、轻点擦除（Stroke.release → Board.erase）、
+## 钥匙开锁（unlocked() = 集齐全部钥匙）。文案说错了比没有引导更糟。
+const TUTORIAL_STEPS := [
+	{
+		"title": "按住拖动",
+		"line": "按住数字，拖到相邻格",
+		"detail": "按 1→2→3 的顺序连成一条路径",
+	},
+	{
+		"title": "轻点擦除",
+		"line": "轻点已填的数字可以擦掉",
+		"detail": "擦掉后从那一格重新往下连",
+	},
+	{
+		"title": "钥匙与锁",
+		"line": "路径经过钥匙格就收下钥匙",
+		"detail": "集齐全部钥匙，锁才会打开",
+	},
+]
 
-## 生成弹窗描述。kind: "finish" / "fail" / "confirm"
+
+## 生成弹窗描述。kind: "finish" / "fail" / "confirm" / "tutorial"
 ## finish: stars / star_pulse / seconds / linked / total / has_next
 ## confirm: message
+## tutorial: step（1 起）
 ## 返回 { panel, title, title_size, title_y, lines, buttons }，未识别的 kind 返回空字典。
 static func spec(kind: String, w: float, h: float, data: Dictionary) -> Dictionary:
 	var cy: float = h / 2.0
@@ -79,6 +101,35 @@ static func spec(kind: String, w: float, h: float, data: Dictionary) -> Dictiona
 				"buttons": _row(cy + 80.0, cbw, 72.0, cbw + 40.0, [
 					{"key": "confirm_cancel", "label": "取消", "primary": true},
 					{"key": "confirm_ok", "label": "确定重开", "danger": true},
+				]),
+			}
+		"tutorial":
+			# 三步引导：文案按真实规则写（顺序连线 / 点击擦除 / 钥匙开锁），
+			# 每步只说一件事，详细规则留给顶区与 toast，避免首屏变说明书。
+			var tw: float = minf(600.0, w - 40.0)
+			var total: int = TUTORIAL_STEPS.size()
+			var step: int = clampi(int(data.get("step", 1)), 1, total)
+			var info: Dictionary = TUTORIAL_STEPS[step - 1]
+			var last: bool = step >= total
+			# 字号跟着面板宽度走：360 宽时面板只有 320，26 号字放不下 12 个字
+			var wide: bool = tw >= 520.0
+			var tbw: float = minf(220.0, (tw - 64.0) / 2.0)
+			return {
+				"panel": Rect2(w / 2.0 - tw / 2.0, cy - 180.0, tw, 360.0),
+				"title": String(info["title"]), "title_size": 38 if wide else 30,
+				"title_tracking": 4.0, "title_y": cy - 118.0,
+				"lines": [
+					{"y": cy - 74.0, "text": "第 %d / %d 步" % [step, total],
+						"size": 20, "color": NPTheme.TEXT_MUTED},
+					{"y": cy - 22.0, "text": String(info["line"]),
+						"size": 26 if wide else 21, "color": NPTheme.BTN_TEXT},
+					{"y": cy + 22.0, "text": String(info["detail"]),
+						"size": 20 if wide else 17, "color": NPTheme.TEXT_DIM},
+				],
+				# 「跳过」永远是次级按钮：引导不该拦着玩家去玩
+				"buttons": _row(cy + 110.0, tbw, 68.0, tbw + 40.0, [
+					{"key": "tut_skip", "label": "跳过"},
+					{"key": "tut_next", "label": "开始" if last else "下一步", "primary": true},
 				]),
 			}
 	return {}

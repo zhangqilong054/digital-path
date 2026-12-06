@@ -374,6 +374,21 @@ func hide_confirm() -> void:
 	_close_modal("confirm")
 
 
+## 首关三步引导。step 从 1 起；「下一步」与「跳过」都只是回调，
+## 由 controller 决定是翻页还是收尾（HUD 不持有「看过没看过」这种跨局状态）。
+func show_tutorial(step: int, on_next: Callable, on_skip: Callable) -> void:
+	_modal = "tutorial"
+	_modal_data = {"step": step}
+	_modal_cb = {"next": on_next, "skip": on_skip}
+	settings_visible = false
+	_rebuild_buttons()
+	queue_redraw()
+
+
+func hide_tutorial() -> void:
+	_close_modal("tutorial")
+
+
 ## 只关掉指定的那一类弹窗，避免关错别的弹窗；不带参数则无条件关闭
 func _close_modal(kind: String = "") -> void:
 	if not kind.is_empty() and _modal != kind:
@@ -702,6 +717,10 @@ func _on_button(btn_key: String) -> void:
 			_close_modal()
 		"confirm_ok":
 			_modal_call("ok")
+		"tut_next":
+			_modal_call("next")
+		"tut_skip":
+			_modal_call("skip")
 
 
 # ---------- 绘制 ----------

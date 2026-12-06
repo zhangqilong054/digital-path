@@ -9,6 +9,8 @@
 ##   --viewport=WxH     离屏渲染到该尺寸的 SubViewport（窗口本身不放大）。
 ##                      用于超过桌面高度的尺寸（如 720x2340）：窗口会被系统钳到屏幕高度，
 ##                      直接 --resolution 只能拿到 720x1055。
+##   --tut=N            保留首关引导并翻到第 N 步（拍引导样张用）。不带则一律关掉引导，
+##                      否则模态会盖住棋盘。
 
 extends SceneTree
 
@@ -56,6 +58,8 @@ func _initialize() -> void:
 	var hold: bool = false
 	# --viewport=WxH：离屏尺寸；(0,0) 表示直接用窗口
 	var vp_size: Vector2i = Vector2i.ZERO
+	# --tut=N：保留引导并翻到第 N 步；0 = 关掉引导
+	var tut_step: int = 0
 	for a in args:
 		if a.begins_with("--shot="):
 			shot = a.substr(7)
@@ -71,12 +75,16 @@ func _initialize() -> void:
 			var wh: PackedStringArray = a.substr(11).split("x")
 			if wh.size() == 2:
 				vp_size = Vector2i(int(wh[0]), int(wh[1]))
+		elif a.begins_with("--tut="):
+			tut_step = maxi(1, int(a.substr(6)))
 	var pack = load("res://scenes/main.tscn")
 	if pack == null:
 		push_error("[capture] main.tscn 加载失败")
 		quit(1)
 		return
 	var inst = pack.instantiate()
+	# 截图默认不要首关引导：模态会盖住棋盘。必须在 add_child（触发 _ready）之前置位。
+	inst._skip_tutorial = tut_step <= 0
 	# 离屏通道：窗口高度受桌面限制，超长屏（720x2340）只能渲染进 SubViewport
 	var sub: SubViewport = null
 	if vp_size.x > 0 and vp_size.y > 0:
@@ -113,6 +121,10 @@ func _initialize() -> void:
 		"confirm":
 			inst.start_level(0)
 			inst._hud.show_confirm("已填的数字会清空，线索保留", Callable())
+	if tut_step > 1:
+		for i in range(tut_step - 1):
+			inst._hud._on_button("tut_next")
+			await process_frame
 	if trace_to > 0:
 		_trace_path(inst, trace_to, hold)
 	for i in range(maxi(wait_frames, 2)):
