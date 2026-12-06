@@ -17,7 +17,11 @@ var _cb: Dictionary = {}
 
 var title: String = "第 1 关"
 var timer_text: String = "0.0s"
-var meta_upper: String = ""
+## 状态栏拆成三段而不是一个拼接串：窄屏要按优先级丢段，而不是整体截成「钥匙 …」
+## 显示顺序固定为 时间 · 钥匙 · 锁状态；丢弃顺序为 锁状态 → 时间 → 钥匙（钥匙最后丢）
+var status_time: String = ""
+var status_keys: String = ""
+var status_lock: String = ""
 var meta_lower: String = ""
 # 特殊关玩法提示行（普通关为空串 → 显示默认「从 1 连到 100」）
 var rule_tag: String = ""
@@ -114,10 +118,57 @@ func set_timer(seconds: float, total: Variant = null) -> void:
 	queue_redraw()
 
 
-func set_info_lines(upper: String, lower: String) -> void:
-	meta_upper = upper
+## 状态栏三段 + 下方说明行。三段分开传是为了让 status_text() 能按宽度整段丢弃，
+## 而不是把「★ 1:50 · 钥匙 1/2 · 锁未开」硬截成「★ 1:50 · 钥匙 …」（关键信息丢失）。
+func set_status_parts(time_text: String, keys_text: String, lock_text: String, lower: String) -> void:
+	status_time = time_text
+	status_keys = keys_text
+	status_lock = lock_text
 	meta_lower = lower
 	queue_redraw()
+
+
+func set_info_lines(upper: String, lower: String) -> void:
+	# 兼容旧调用：整串当「时间」段，不参与降级
+	status_time = upper
+	status_keys = ""
+	status_lock = ""
+	meta_lower = lower
+	queue_redraw()
+
+
+## 按可用宽度选出最完整的形态：全量 → 去锁状态 → 只剩钥匙数。
+## 只要「钥匙 n/m」本身放得下就绝不返回省略号。
+func status_text(avail: float) -> String:
+	var candidates: Array[String] = []
+	var full: String = _join_status([status_time, status_keys, status_lock])
+	var no_lock: String = _join_status([status_time, status_keys])
+	if not full.is_empty():
+		candidates.append(full)
+	if not no_lock.is_empty() and no_lock != full:
+		candidates.append(no_lock)
+	if not status_keys.is_empty() and status_keys != no_lock:
+		candidates.append(status_keys)
+	for cand in candidates:
+		if _status_w(cand) <= avail:
+			return cand
+	if candidates.is_empty():
+		return ""
+	return NPTheme.fit_text(candidates[candidates.size() - 1], 16, avail)
+
+
+func _join_status(parts: Array) -> String:
+	var kept: Array[String] = []
+	for p in parts:
+		var s: String = String(p)
+		if not s.is_empty():
+			kept.append(s)
+	return " · ".join(kept)
+
+
+func _status_w(text: String) -> float:
+	return NPTheme.font(NPTheme.WEIGHT_BODY).get_string_size(
+		text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 
 
 ## 特殊关玩法提示：非空时替代「从 1 连到 100」
@@ -426,10 +477,28 @@ func _settings_metrics() -> Dictionary:
 	}
 
 
-## 滑块的视觉轨道：与开关行左侧文字对齐，右侧留出百分比文字的位置
+## 滑块几何全由行宽推导，右侧百分比区先占位再给轨道剩余空间。
+## 旧版 maxf(80, row_w-180) 在 w<400 时把轨道推进百分比区（360 宽重叠 36px），
+## 而且百分比宽度写死 56 也放不进窄屏。现在百分比 44 宽 + 24 右距，轨道拿剩下的。
+const VOL_LABEL_W := 96.0   # 左侧文字区（与开关行文字对齐）
+const VOL_PCT_W := 44.0     # 「100%」四字符在 18px 下约 40，留 4 余量
+const VOL_PCT_GAP := 24.0   # 百分比右边缘距行右边界
+const VOL_TRACK_GAP := 12.0 # 轨道与百分比之间的净空
+const VOL_MIN_TRACK := 40.0
+
+
+## 滑块的视觉轨道：与开关行左侧文字对齐，右侧先让出百分比区
 func _vol_bar_rect(row_rect: Rect2) -> Rect2:
-	return Rect2(row_rect.position.x + 96.0, row_rect.position.y + row_rect.size.y / 2.0 - 5.0,
-		maxf(80.0, row_rect.size.x - 180.0), 10.0)
+	var x: float = row_rect.position.x + VOL_LABEL_W
+	var pct_left: float = row_rect.end.x - VOL_PCT_GAP - VOL_PCT_W
+	var bw: float = maxf(VOL_MIN_TRACK, pct_left - VOL_TRACK_GAP - x)
+	return Rect2(x, row_rect.position.y + row_rect.size.y / 2.0 - 5.0, bw, 10.0)
+
+
+## 百分比文字的矩形（右对齐落在它自己的区间里，永不与轨道相交）
+func _vol_pct_rect(row_rect: Rect2) -> Rect2:
+	return Rect2(row_rect.end.x - VOL_PCT_GAP - VOL_PCT_W,
+		row_rect.position.y + row_rect.size.y / 2.0 - 5.0, VOL_PCT_W, 10.0)
 
 
 func _add_settings_buttons() -> void:
@@ -702,12 +771,13 @@ func _draw() -> void:
 				NPTheme.color(NPTheme.ERROR_BG, 0.9 * err_p), 3.0)
 			NPTheme.text_centered(self, Vector2(cx, row2_y - 24.0), "-1", 20,
 				NPTheme.color(NPTheme.ERROR_BG, err_p), 40.0)
-	# 目标 / 道具：接在爱心右侧，短标签，超宽才截断（长文案一律进 toast）
+	# 目标 / 道具：接在爱心右侧，按真实可用宽度整段降级（旧代码的 120 下限在窄屏是谎报宽度）
 	var meta_x: float = 20.0 + float(lives_total) * 30.0 + 16.0
-	var meta_w: float = maxf(120.0, w - 140.0 - meta_x)
-	if not meta_upper.is_empty():
-		NPTheme.text_left(self, meta_x, row2_y, NPTheme.fit_text(meta_upper, 16, meta_w),
-			16, NPTheme.color(NPTheme.TEXT_DIM), meta_w)
+	var meta_w: float = maxf(0.0, w - 140.0 - meta_x)
+	var status: String = status_text(meta_w)
+	if not status.is_empty():
+		NPTheme.text_left(self, meta_x, row2_y, status, 16,
+			NPTheme.color(NPTheme.TEXT_DIM), meta_w)
 
 	# ── C 进度：双色条 + 右侧百分比，说明行在下方（toast 出现时淡出）
 	var label_alpha: float = 1.0
@@ -809,8 +879,10 @@ func _draw_settings() -> void:
 		var kr: float = 9.0 * (1.15 if _vol_drag == i else 1.0)
 		draw_circle(knob, kr + 2.0, NPTheme.color(NPTheme.PAPER))
 		draw_circle(knob, kr, NPTheme.color(NPTheme.PRIMARY_BG if on else NPTheme.BTN_BG_OFF))
-		NPTheme.text_right(self, vr.end.x - 24.0, knob.y,
-			"%d%%" % roundi(v * 100.0), 18, NPTheme.color(NPTheme.TEXT_DIM if on else NPTheme.TEXT_MUTED), 56.0)
+		var pct: Rect2 = _vol_pct_rect(vr)
+		NPTheme.text_right(self, pct.end.x, pct.position.y + pct.size.y / 2.0,
+			"%d%%" % roundi(v * 100.0), 18,
+			NPTheme.color(NPTheme.TEXT_DIM if on else NPTheme.TEXT_MUTED), VOL_PCT_W)
 	if not settings_from_title:
 		_draw_button(_btns["set_restart"])
 		_draw_button(_btns["set_exit"])

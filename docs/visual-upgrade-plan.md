@@ -557,7 +557,7 @@ Godot 无 tabular figures 开关，右对齐是唯一稳的解。
 ```bash
 GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
 "$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 现行 3525 / 0（施工时为 3501）
-"$GODOT" --headless --path . --script res://tools/tests/verify_visual.gd          # 现行 461 / 0（施工时新增 407）
+"$GODOT" --headless --path . --script res://tools/tests/verify_visual.gd          # 现行 512 / 0（施工时新增 407）
 "$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd           # 24 / 0（必须仍绿）
 "$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd      # 149 / 0
 "$GODOT" --headless --path . --quit-after 120                                     # 0 SCRIPT ERROR
@@ -645,7 +645,7 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
 
 ### 8.2 自动（`verify_core` + `verify_visual` 全绿）
 
-- [x] 8 类视觉断言（§6.4）—— `verify_visual.gd` **461 / 0**（色板 / 对比度 / 绘制矩形与命中矩形 / 布局不互压 / toast 不上棋盘 / 弹窗边界 / 动效不泄漏 / 字号不越盘，另加连接带几何与灰度可辨）；
+- [x] 8 类视觉断言（§6.4）—— `verify_visual.gd` **461 / 0**（施工时；现 512，见 v2.1 P0/P1）（色板 / 对比度 / 绘制矩形与命中矩形 / 布局不互压 / toast 不上棋盘 / 弹窗边界 / 动效不泄漏 / 字号不越盘，另加连接带几何与灰度可辨）；
 - [x] 3525 项核心断言（施工时为 3501，数值按 §6.3 迁移后）—— **3525 / 0**；
 - [x] 音频 24 项、难度 149 项、生成 11 项照旧 —— **24 / 0**、**149 / 0**、**11 / 0**；
 - [x] `--quit-after 120` 无 SCRIPT ERROR —— 0 条；

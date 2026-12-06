@@ -13,6 +13,10 @@ const Overlay = preload("res://scripts/ui/overlay.gd")
 const BoardView = preload("res://scripts/ui/board_view.gd")
 const Grid = preload("res://scripts/core/grid.gd")
 const Platform = preload("res://scripts/platform.gd")
+const HUD = preload("res://scripts/ui/hud.gd")
+
+## 窄屏组：360 是声明的最小支持宽度，390/720/900 覆盖常见手机与桌面
+const NARROW_WIDTHS := [360.0, 390.0, 720.0, 900.0]
 
 ## 37 个语义色常量（少一个就说明色板被改名/删掉了）
 const PALETTE := [
@@ -50,6 +54,7 @@ func _initialize() -> void:
 	_verify_contrast()
 	_verify_geometry_pure()
 	_verify_edge_links()
+	_verify_narrow()
 	await _verify_scene()
 	print("[visual] 共 %d 项断言，失败 %d 项" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -320,6 +325,61 @@ func _verify_edge_links() -> void:
 		view.free()
 
 
+# ---------- ⑤ 窄屏降级（状态栏 / 滑块）----------
+
+## 两个窄屏缺陷都是「按写死的下限排版」造成的，所以断言不看文案是否好看，
+## 只看三条硬约束：状态栏不含省略号且必含钥匙数、状态栏不越界、滑块与百分比不重叠。
+func _verify_narrow() -> void:
+	# 最小支持尺寸自证：360×640 下 cell 不能低于 Layout.MIN_CELL、棋盘不越界
+	# （这是「声明边界」而不是「假装达标」：10 列 44px 需要 488 宽，本玩法不可达）
+	var ml: Dictionary = Layout.compute_hud_layout(Layout.MIN_W, Layout.MIN_H, 10, 10)
+	_check(int(ml["cell"]) >= Layout.MIN_CELL,
+		"最小支持宽度 %d 下 cell 只有 %d（下限 %d）" % [int(Layout.MIN_W), int(ml["cell"]), Layout.MIN_CELL])
+	_check(float(ml["cell"]) * 10.0 + 48.0 <= Layout.MIN_W + 0.5,
+		"最小支持宽度下棋盘越界：%.0f > %.0f" % [float(ml["cell"]) * 10.0 + 48.0, Layout.MIN_W])
+	_check(float(ml["board_top"]) >= 0.0 and float(ml["board_bottom"]) <= Layout.MIN_H,
+		"最小支持高度 %d 下棋盘越出屏幕：[%.0f, %.0f]"
+			% [int(Layout.MIN_H), float(ml["board_top"]), float(ml["board_bottom"])])
+	# 360×800 时高度不再是瓶颈，cell 必须回到宽度档 31
+	var tall: Dictionary = Layout.compute_hud_layout(Layout.MIN_W, 800.0, 10, 10)
+	_check(int(tall["cell"]) == 31,
+		"360×800 下 cell 应回到宽度档 31，实际 %d" % int(tall["cell"]))
+	for wv in NARROW_WIDTHS:
+		var w: float = float(wv)
+		var h: float = 800.0 if w < 500.0 else 900.0
+		var l: Dictionary = Layout.compute_hud_layout(w, h, 10, 10)
+		var hud = HUD.new()
+		hud.setup(l, {})
+		hud.show_game()
+		hud.set_status_parts("★ 1:50", "钥匙 1/2", "锁未开", "按住数字拖动连线")
+		var lw: float = float(l["w"])
+		var meta_x: float = 20.0 + float(hud.lives_total) * 30.0 + 16.0
+		var avail: float = maxf(0.0, lw - 140.0 - meta_x)
+		var text: String = hud.status_text(avail)
+		_check(not text.contains("…"), "%d 宽状态栏被省略号截断：%s" % [int(w), text])
+		_check(text.contains("钥匙"), "%d 宽状态栏丢了钥匙数：%s" % [int(w), text])
+		var tw: float = NPTheme.font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		_check(tw <= avail + 0.5, "%d 宽状态栏超宽：%.1f > %.1f（%s）" % [int(w), tw, avail, text])
+		_check(meta_x + tw <= lw - 140.0 + 0.5, "%d 宽状态栏越出右侧预留区" % int(w))
+
+		hud.show_settings(false)
+		var b0: Rect2 = hud._vol_bar_rect(hud._btns["set_vol_0"]["rect"])
+		var b1: Rect2 = hud._vol_bar_rect(hud._btns["set_vol_1"]["rect"])
+		_check(is_equal_approx(b0.size.x, b1.size.x),
+			"%d 宽两条滑块轨道不等宽：%.1f / %.1f" % [int(w), b0.size.x, b1.size.x])
+		for i in range(2):
+			var rr: Rect2 = hud._btns["set_vol_%d" % i]["rect"]
+			var bar: Rect2 = hud._vol_bar_rect(rr)
+			var pct: Rect2 = hud._vol_pct_rect(rr)
+			_check(bar.end.x + 4.0 <= pct.position.x,
+				"%d 宽滑块 %d 轨道压住百分比：bar 右 %.1f / pct 左 %.1f"
+					% [int(w), i, bar.end.x, pct.position.x])
+			_check(pct.end.x <= rr.end.x + 0.5, "%d 宽百分比越出行右边界" % int(w))
+			_check(bar.position.x >= rr.position.x and bar.size.x > 0.0,
+				"%d 宽滑块 %d 轨道越出左边界" % [int(w), i])
+		hud.free()
+
+
 # ---------- ⑥/⑦/⑧ 需要真实场景 ----------
 
 func _verify_scene() -> void:
@@ -371,9 +431,10 @@ func _verify_scene() -> void:
 	var timer_rect := Rect2(w - 20.0 - timer_tw, top_y - 14.0, timer_tw, 28.0)
 	var hearts_rect := Rect2(20.0, row2_y - 13.0, float(hud.lives_total) * 30.0, 26.0)
 	var meta_x: float = 20.0 + float(hud.lives_total) * 30.0 + 16.0
-	var meta_avail: float = maxf(120.0, w - 140.0 - meta_x)
+	var meta_avail: float = maxf(0.0, w - 140.0 - meta_x)
+	var meta_text: String = hud.status_text(meta_avail)
 	var meta_tw: float = minf(meta_avail, NPTheme.font().get_string_size(
-		hud.meta_upper, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+		meta_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
 	var meta_rect := Rect2(meta_x, row2_y - 9.0, meta_tw, 18.0)
 	var bar_rect := Rect2(w / 2.0 - float(layout["bar_w"]) / 2.0, float(layout["bar_y"]) - 8.0,
 		float(layout["bar_w"]) - 60.0, 16.0)
@@ -400,6 +461,17 @@ func _verify_scene() -> void:
 
 	# ⑦-b 动效不泄漏：注入四类反馈，推进 1s 后必须清空
 	var view = inst._view
+	# 星级决定庆祝环数：1★ 单环 / 2★ 双环 / 3★ 三环（金蓝交替，时序不变）
+	for pair in [[1, 1], [2, 2], [3, 3]]:
+		view._fxs.clear()
+		view.celebrate(int(pair[0]))
+		var rings: int = 0
+		for fx in view._fxs:
+			if String(fx["kind"]) == "ring":
+				rings += 1
+		_check(rings == int(pair[1]),
+			"%d★ 庆祝环应为 %d 个，实际 %d" % [int(pair[0]), int(pair[1]), rings])
+	view._fxs.clear()
 	view.celebrate()
 	view.flash_edge(0, 1)
 	view.pulse_cell(5, "place")

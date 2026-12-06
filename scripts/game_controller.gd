@@ -90,6 +90,12 @@ var _pool:
 func _ready() -> void:
 	_grid = Grid.build_grid(10, 10)
 	_compute_layout()
+	# 桌面窗口限制最小尺寸：低于 360×640 时格子会掉到 29px 以下，按住拖动会频繁误触。
+	# 移动端窗口由系统管理、headless 冒烟没有真实窗口，两种情况都不设。
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("mobile"):
+		var win: Window = get_window()
+		if win != null:
+			win.min_size = Vector2i(int(Layout.MIN_W), int(Layout.MIN_H))
 
 	_audio = AudioManager.new()
 	add_child(_audio)
@@ -599,7 +605,7 @@ func _after_change() -> void:
 		_hud.show_next(true)
 		var earn: int = Scoring.stars_for(_seconds, _hints_used, Rules.MAX_ERRORS - _lives, difficulty)
 		_hud.set_stars(earn)
-		_view.celebrate()
+		_view.celebrate(earn)
 		_hud.pulse_stars()
 		_audio.play_sfx("win")
 		_hud.show_finish(
@@ -632,15 +638,17 @@ func _sync_meta() -> void:
 		return
 	var difficulty: int = int(_current_level.get("difficulty", 1))
 	var target: int = Scoring.target_seconds(difficulty)
-	# 状态栏只放 3 个短标签（顶区高度已压缩，长文案一律进 toast）
-	var upper: String = "★ %s · 钥匙 %d/%d · %s" % [
-		NPTheme.fmt_time(target), int(_board.collected_keys()), int(_board.keys.size()),
-		"锁已开" if _board.unlocked() else "锁未开",
+	# 状态栏拆三段交给 HUD：窄屏由 HUD 按优先级整段丢弃（锁状态 → 时间 → 钥匙数），
+	# 而不是把整串截成「★ 1:50 · 钥匙 …」—— 钥匙数是本作唯一的门禁资源，最后才丢。
+	var time_text: String = "★ %s" % NPTheme.fmt_time(target)
+	var keys_text: String = "钥匙 %d/%d" % [
+		int(_board.collected_keys()), int(_board.keys.size()),
 	]
+	var lock_text: String = "锁已开" if _board.unlocked() else "锁未开"
 	var lower: String = "按住数字拖动连线 · 轻点已填数字擦除 · 八方向相邻"
 	if not _rule.is_empty():
 		lower = "特殊规则：%s · %s" % [SequenceRule.short_label(_rule), lower]
-	_hud.set_info_lines(upper, lower)
+	_hud.set_status_parts(time_text, keys_text, lock_text, lower)
 
 
 func _process(delta: float) -> void:
