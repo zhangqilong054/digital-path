@@ -1,6 +1,6 @@
 ## Headless 视觉回归：色板 / 对比度 / 触控矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号不越盘
 ## 运行：
-##   Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> --script res://tools/tests/verify_visual.gd
+##   Godot.console.exe --headless --path <项目> --script res://tools/tests/verify_visual.gd
 ##
 ## 这 8 类里有 3 类是 verify_core 完全没有覆盖的：
 ##   ① 绘制矩形 vs 命中矩形（触控契约）  ② WCAG 对比度  ③ 浮层/底板互压与弹窗边界
@@ -14,7 +14,7 @@ const BoardView = preload("res://scripts/ui/board_view.gd")
 const Grid = preload("res://scripts/core/grid.gd")
 const Platform = preload("res://scripts/platform.gd")
 
-## 32 个语义色常量（少一个就说明色板被改名/删掉了）
+## 37 个语义色常量（少一个就说明色板被改名/删掉了）
 const PALETTE := [
 	"CANVAS", "PANEL", "PAPER", "TEXT_DARK", "TEXT_DIM", "TEXT_MUTED",
 	"BORDER", "CELL", "CELL_BORDER", "CLUE_BG", "LINKED_BG", "CONFLICT_BG",

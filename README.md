@@ -30,7 +30,7 @@ Godot 4 实现，界面全部代码自绘，关卡由程序生成并校验唯一
 ```bash
 # 编辑器：导入 project.godot 后按 F5
 # 或命令行直接运行
-godot --path .
+godot --path .   # 本机 godot 不在 PATH，可换成 "/e/Apps/Godot_v4.7.2/Godot.console.exe" --path .
 
 # 调试：跳过标题页直接进第 N 关（特殊规则按关卡号生效，棋盘内容用静态首关）
 godot --path . -- --level=5
@@ -75,7 +75,7 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
 # 属混音线程延迟归还 playback 的引擎行为（见 docs/design.md §3.4 已知问题），只以 SCRIPT ERROR 为门槛
 "$GODOT" --headless --path . --quit-after 120
 
-# 生成分布回归（60 关约 40 秒；--count 10 可快速自测）
+# 生成分布回归（60 关约 40–90 秒，随机器波动；--count 10 可快速自测）
 "$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 60
 
 # 统一难度模型：GDScript 与 Node golden 一致性（Python 侧再跑 parity）
@@ -83,7 +83,7 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
 python experiments/logic_solver/verify_parity.py
 ```
 
-当前输出：
+示例输出（耗时与总耗时随机器波动，其余为确定性指标）：
 
 ```
 [verify] digital-path 核心逻辑回归开始
@@ -96,7 +96,7 @@ python experiments/logic_solver/verify_parity.py
 
 [dist-verify] 分布回归开始，样本 60 关
 [dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
-[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.53  耗时中位 = 572ms
+[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.53  耗时中位 = 572ms（示例；本机另一次实测 1054ms）
 [dist-verify] 剪枝节点中位：开 394 / 关 486（减少 19%）
 [dist-verify] 11 项断言，失败 0 项
 

@@ -47,7 +47,7 @@
 
 1. **输出中会有 `ERROR: [levels] 关卡包非法: ...` 日志**，来自 `_verify_levels_validation()` 故意构造的坏数据（非整数、路径断裂、钥匙锁序错误等）负向测试。这些不是回归失败；唯一判定依据是最后一行的失败计数与退出码。
 2. 当时的基线是 3394（当前 3525，后续新增音频 / 滑块 / duck / 视觉等断言）；ChatGPT 审查文档中的 3169 更早，已废弃。后续任何改动若断言数变化（例如新增断言），需在报告中说明原因，不能只看「失败 0 项」。
-3. 基线文件哈希（用于确认基线是否被意外改动）：
+3. 当时的基线文件哈希（仅作历史溯源；这些文件后续已重构 / 重标，不能用来校验当前工作区）：
 
 | 文件 | SHA-256 |
 |---|---|
@@ -105,7 +105,7 @@
 
 说明：`generate_level_experimental()` 只负责在既有流程中累计计数并返回统计，**不得额外调用随机数**；`derive_items` 和 `count_solutions` 都不消耗 RNG，可在导出端安全调用。建议直接复用 `generate_level()` 内部已有的最终探针结果，避免重复求解造成统计口径不一致。
 
-**gf 口径的重要更正（实施中发现）**：README 的难度阈值 6/12 来自 `tools/gen-levels.mjs`，其 `nodes` 只统计非线索格尝试；GDScript `count_solutions` 的 `nodes` 统计每一次递归调用，两者不可直接相除比较。M1 额外导出 `trial_nodes_final`（与 Node 版计数规则一致），实验中的 `gf = trial_nodes_final / 空格数`。但 GDScript 求解器没有 Node 版的连通性剪枝（`connectedAfter`），因此该 gf 仍是**探索性指标**，不能与 README 阈值直接对号入座；基准快照没有该字段，回退用 `solver_nodes_final`，报告中已明确标注。
+**gf 口径的重要更正（实施中发现）**：旧 README 的难度阈值 6/12（现已被 `difficulty-v1` 取代）来自 `tools/gen-levels.mjs`，其 `nodes` 只统计非线索格尝试；GDScript `count_solutions` 的 `nodes` 统计每一次递归调用，两者不可直接相除比较。M1 额外导出 `trial_nodes_final`（与 Node 版计数规则一致），实验中的 `gf = trial_nodes_final / 空格数`。但 GDScript 求解器没有 Node 版的连通性剪枝（`connectedAfter`），因此该 gf 仍是**探索性指标**，不能与 README 阈值直接对号入座；基准快照没有该字段，回退用 `solver_nodes_final`，报告中已明确标注。
 
 > **2026-12-05 后续更新（P2-1 已解决）**：上述"不可直接比较"的限制仅对 baseline_001/002 有效。
 > `generator.gd:_solve()` 已补齐 `connectedAfter` 连通性剪枝，baseline_003 重生成后 gf(trial) 中位 5.75、
@@ -198,6 +198,10 @@ experiments/
   tools/compare_baseline.py         # 本次新增：对照脚本
   reports/M1-acceptance.md          # 验收记录
 ```
+
+> 注：上面是当时的执行计划路径。实际验收报告落在 `experiments/reports/archive/M1-acceptance.md`；
+> `experiments/baseline/*.jsonl` 快照已移出 Git，仅本地保留（见 §3 开头与 `experiments/reports/README.md`），
+> 不要按树中路径在仓库里找快照。
 
 步骤：
 

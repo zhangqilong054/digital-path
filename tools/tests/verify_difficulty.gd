@@ -1,8 +1,8 @@
 ## Headless 回归：统一难度模型（GDScript）与 Node golden 的一致性。
 ##
 ## 运行：
-##   Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> \
-##     --script res://tools/verify_difficulty.gd
+##   Godot.console.exe --headless --path <项目> \
+##     --script res://tools/tests/verify_difficulty.gd
 ##
 ## 断言：
 ##   1. golden 中每关的 gf / log_gf / stuck_ratio / score / tier / censored 与 Node 一致

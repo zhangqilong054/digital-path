@@ -11,7 +11,7 @@
 | 项 | 值 |
 |---|---|
 | 引擎 | Godot **4.7.2.stable.official.ed1daf0bf** |
-| 安装目录 | `E:\Apps\Godot_v4.7.2`（命令行用 `Godot.console.exe`；旧名 `Godot.console.exe` 已不存在） |
+| 安装目录 | `E:\Apps\Godot_v4.7.2`（命令行用 `Godot.console.exe`；旧名 `Godot_v4.7.2-stable_win64_console.exe` 已不存在） |
 | 工程目录 | `E:\app\games\digital-path` |
 | 主场景 | `res://scenes/main.tscn`（根节点挂 `scripts/game_controller.gd`） |
 | 设计分辨率 | 默认 720×900（桌面编辑器可完整显示底部操作栏），`canvas_items` + `expand`，GL Compatibility；长屏手机仍会按 `expand` 扩展高度 |
@@ -259,7 +259,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3525 项断言）
+# 核心逻辑回归 + 关卡数据校验 + 主场景加载冒烟（3525 项断言；另有独立的 --quit-after 120）
 "E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd
@@ -278,7 +278,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 "E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" --quit-after 120
 
-# 生成分布 / 位置 Jaccard / gf / 剪枝有效性（11 项断言，60 关约 70 秒）
+# 生成分布 / 位置 Jaccard / gf / 剪枝有效性（11 项断言，60 关约 40–90 秒，随机器波动）
 "E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_generation_distribution.gd -- --count 60

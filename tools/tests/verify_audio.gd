@@ -1,6 +1,6 @@
 extends SceneTree
 ## 音频资源与总线静态校验（headless）：
-##   godot --headless --path . --script res://tools/tests/verify_audio.gd
+##   Godot.console.exe --headless --path . --script res://tools/tests/verify_audio.gd
 ## 只校验「资源和总线本身」是否符合 BGM 规范：
 ##   · OGG 导出参数（时长 / 循环点）
 ##   · default_bus_layout.tres 里的 Music / SFX 双总线
