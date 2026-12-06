@@ -114,8 +114,10 @@ python experiments/logic_solver/verify_parity.py
 **连接带几何**（4 尺寸 × 正交/斜向）：带子不逼近格心（≥0.85r）、中段半宽 == `line_width/2`、最宽处 ≤ 0.75r、
 收口角点 ≤ `r + 半个环宽`（保证「带子被盘面切断」的接缝永远藏在盘环下）；张开角按方向分档（正交 38° / 斜向 30°），
 盘缘半宽差 ≤0.5px、可见墨量比 ≤3.5，避免斜线视觉重量多出 10%。转角不补额外描边（试过的盘缘弧会被读成多余连线，
-压进盘面还会遮数字），盘体本身就是连接器。截图样张用 `tools/capture.gd` 重拍（`docs/screenshots/`；`--trace=N` 自动拖出 1..N 号路径，`--hold=1` 停在拖动态）；
-性能用 `tools/probe_perf.gd` 实测（带窗口跑，关垂直同步）：静止 277 draw call / 2.4 ms，动效峰值 327 / 11.4 ms，均在 420 / 16.6 ms 预算内。
+压进盘面还会遮数字），盘体本身就是连接器。截图样张用 `tools/capture.gd` 重拍（`docs/screenshots/`；`--trace=N` 自动拖出 1..N 号路径，`--hold=1` 停在拖动态，
+`--viewport=WxH` 走离屏视口——窗口高度会被桌面钳住，720×2340 只能这样拍）；`compare-before-after.png` 是同一关同一状态（已填 73/100）的改造前后并排图。
+性能用 `tools/probe_perf.gd` 实测（带窗口跑、关垂直同步，720×900 第 5 关）：静止 **277** draw call / 2.6–3.1 ms，动效峰值 **323–330** / 8.7–11.4 ms，
+均在 420 / 16.6 ms 预算内。draw call 的静止值恒定，动效均值与帧时间随采样帧命中的动效组合、后台负载浮动（±10%），只看峰值是否越预算，不比单点数值。
 
 难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、censored、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变、配置缺失时 `evaluate()` 返回空而不产出假档位；`verify_parity.py` 用 Python 重新计算同一份 golden（含边界样本），三方实现必须一致。
 
@@ -215,7 +217,7 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `tools/tests/verify_difficulty.gd` | 难度模型一致性回归 |
 | `tools/tests/verify_audio.gd` | 音频资源 / 双总线 / 音量映射静态回归 |
 | `tools/tests/verify_generation_distribution.gd` | 生成分布 / 位置 Jaccard / 剪枝有效性回归 |
-| `tools/capture.gd` / `tools/probe_perf.gd` | 带窗口运行的截图工具（支持 `--trace=N`）与性能探针 |
+| `tools/capture.gd` / `tools/probe_perf.gd` | 带窗口运行的截图工具（`--trace=N` / `--viewport=WxH`）与性能探针 |
 | `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
 | `docs/design.md` | 设计文档：现行口径（含难度模型冻结范围、视觉系统 v2） |
 | `docs/visual-upgrade-plan.md` | 视觉升级蓝图与实施记录：色板 / 字号 / 间距的唯一来源 |
