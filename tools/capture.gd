@@ -1,6 +1,6 @@
 ## 截图工具（仅开发用，不进游戏逻辑）
 ## 运行（必须带窗口，headless 拿不到渲染结果）：
-##   Godot_v4.7.2-stable_win64_console.exe --path . --resolution 720x900 \
+##   Godot.console.exe --path . --resolution 720x900 \
 ##     --script res://tools/capture.gd -- --shot=game --level=1
 ## 参数（-- 之后）：
 ##   --shot=名字        输出 docs/screenshots/<名字>.png

@@ -16,9 +16,9 @@
 
 | 项 | 补充内容 | 状态 |
 |---|---|---|
-| ① 回归基线 | 本地跑通 `verify_core.gd`：**3394 项断言，失败 0 项**（当时值；当前 3501，脚本已迁至 `tools/tests/`） | 已完成 |
+| ① 回归基线 | 本地跑通 `verify_core.gd`：**3394 项断言，失败 0 项**（当时值；当前 3525，脚本已迁至 `tools/tests/`） | 已完成 |
 | ② 数据编码约定 | 明确 `clues`/`solution` 的行优先数组语义、钥匙/锁字段、字段来源与 Python 端校验清单 | **现行规范**（§2） |
-| ③ M1 基准快照 | 定义种子/失败/ID 语义，给出改造前快照的导出与对照验收流程 | 已完成（记录见 `experiments/reports/M1-acceptance.md`） |
+| ③ M1 基准快照 | 定义种子/失败/ID 语义，给出改造前快照的导出与对照验收流程 | 已完成（记录见 `experiments/reports/archive/M1-acceptance.md`） |
 
 ---
 
@@ -39,13 +39,14 @@
 > **同日重构后注记**：为分层，`res://tools/verify_core.gd` 已迁至 `res://tools/tests/verify_core.gd`；
 > `board.gd` 的网格几何 / 钥匙派生 / 星级 / 存档分别抽到 `grid.gd`、`items.gd`、`scoring.gd`、`save.gd`。
 > 因此上表命令照抄时需把 `res://tools/verify_core.gd` 换成 `res://tools/tests/verify_core.gd`，
+> exe 名也要从当时的 `Godot_v4.7.2-stable_win64_console.exe` 换成 `Godot.console.exe`；
 > §1.2 的 `board.gd` 哈希也不再适用。重构后基线为 **3466 项断言，失败 0 项**
 > （新增 28 项弹窗流程 + 44 项具名类型契约断言）。§2 的 API 名称已随重构更新为 `Grid.*` / `Items.*`，语义未变。
 
 ### 1.2 解读要点
 
 1. **输出中会有 `ERROR: [levels] 关卡包非法: ...` 日志**，来自 `_verify_levels_validation()` 故意构造的坏数据（非整数、路径断裂、钥匙锁序错误等）负向测试。这些不是回归失败；唯一判定依据是最后一行的失败计数与退出码。
-2. 当时的基线是 3394（当前 3501，后续新增音频 / 滑块 / duck 等断言）；ChatGPT 审查文档中的 3169 更早，已废弃。后续任何改动若断言数变化（例如新增断言），需在报告中说明原因，不能只看「失败 0 项」。
+2. 当时的基线是 3394（当前 3525，后续新增音频 / 滑块 / duck / 视觉等断言）；ChatGPT 审查文档中的 3169 更早，已废弃。后续任何改动若断言数变化（例如新增断言），需在报告中说明原因，不能只看「失败 0 项」。
 3. 基线文件哈希（用于确认基线是否被意外改动）：
 
 | 文件 | SHA-256 |
@@ -57,7 +58,7 @@
 | `data/levels.json` | `6fbfc60f84f4808755d663fd932abcc49fd0a3f959746360bc3caf7898bbe3ee` |
 | `data/levels-pool.json` | `ef8fef11c7b52c5d8ab1371158d74d87f4aacd388f945117344ed78faa9227bf` |
 
-4. 复测时机：每次修改生成器 / 棋盘 / 关卡数据之后都跑一遍 `tools/tests/verify_core.gd`；断言数只增不减，新增断言按新总数记录（当前 3501/0，另需同时跑 `verify_audio.gd` 24/0）。
+4. 复测时机：每次修改生成器 / 棋盘 / 关卡数据之后都跑一遍 `tools/tests/verify_core.gd`；断言数只增不减，新增断言按新总数记录（当前 3525/0，另需同时跑 `verify_visual.gd` 461/0 与 `verify_audio.gd` 24/0）。
 
 ---
 
@@ -110,7 +111,7 @@
 > `generator.gd:_solve()` 已补齐 `connectedAfter` 连通性剪枝，baseline_003 重生成后 gf(trial) 中位 5.75、
 > <6 占 51%、<12 占 80%，与 Node 版同口径。`main.py` 的 `metric_notes.gf` 现按 `experiment_id` 动态标注：
 > baseline_001/002 保留原文，baseline_003 输出"可直接与 6/12 比较"。三份 `summary.json` 分别在
-> `out-v2/`、`out-baseline_002/`、`out-baseline_003/`。详见 `experiments/reports/p1-p2-report.md`。
+> `out-v2/`、`out-baseline_002/`、`out-baseline_003/`。详见 `experiments/reports/archive/p1-p2-report.md`。
 
 ### 2.3 格式示例
 
@@ -162,7 +163,7 @@
 
 ## 3. M1 验收：基准快照与种子语义
 
-> **已完成（2026-12-05）**，验收结果见 `experiments/reports/M1-acceptance.md`：
+> **已完成（2026-12-05）**，验收结果见 `experiments/reports/archive/M1-acceptance.md`：
 > 300 个种子逐字段一致、差异 0、PASS。本节保留作**可复用模板**——下次做同类「统计接口改造」时照此流程走，
 > 并把 `verify_core.gd` 的断言数换成当时的实际值。
 > 注意：当时的基准快照 `experiments/baseline/M1-*.jsonl` 已移出 Git，只在本机保留。
@@ -211,7 +212,7 @@ experiments/
 3. 生成快照并提交（配置沿用原方案 §4.1：10×10、60 线索、300 张）：
 
 ```bash
-"/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" --headless --path . \
+"/e/Apps/Godot_v4.7.2/Godot.console.exe" --headless --path . \
   --script res://experiments/tools/generate_batch.gd \
   -- --config experiments/config/baseline.json \
      --out experiments/baseline/M1-before-20261205.jsonl
@@ -271,7 +272,7 @@ assert not bad, bad[:10]
 - [ ] 上表「必须一致」字段全部逐项相等，差异数为 0
 - [ ] 改造后 `verify_core.gd` 回归仍为 3394 项、失败 0 项
 - [ ] 改造后新指标均有非空值，且 `status=failed` 行有明确 `failure_reason`
-- [ ] 结果写入 `experiments/reports/M1-acceptance.md`，记录 Git HEAD、Godot 版本、种子区间与差异数
+- [ ] 结果写入 `experiments/reports/archive/M1-acceptance.md`，记录 Git HEAD、Godot 版本、种子区间与差异数
 
 通过后进入原方案 M2（先跑 20 张样本）；M2 的批量导出器可直接复用 M1 的对照脚本做数据完整性检查。
 
@@ -281,7 +282,7 @@ assert not bad, bad[:10]
 
 | 里程碑 | 产出 | 结果 |
 |---|---|---|
-| M1 | `experiments/baseline/M1-before-20261205.jsonl`、`M1-after-20261205.jsonl`、`experiments/reports/M1-acceptance.md` | 300/300 种子逐字段一致，差异 0；改造后回归 3394/0；**PASS** |
+| M1 | `experiments/baseline/M1-before-20261205.jsonl`、`M1-after-20261205.jsonl`、`experiments/reports/archive/M1-acceptance.md` | 300/300 种子逐字段一致，差异 0；改造后回归 3394/0；**PASS** |
 | M2 | `experiments/config/baseline.json`、`experiments/tools/generate_batch.gd` | 支持固定种子、成功/失败记录、每 10 行落盘、按 seed 断点续跑；两批各 300 张、0 失败 |
 | M3 | `experiments/analysis/loader.py`、`main.py` | 300 张数据校验问题 0；产出 `derived.jsonl`、`summary.json`、`heatmap.json`、`jaccard_sample.json` |
 | M4 | 改造后 300 张固定种子实验 | 与 M1 改造后快照为同一批数据，未重复生成，代码版本固定 |
@@ -298,7 +299,7 @@ assert not bad, bad[:10]
 
 1. `clue_gap_std` / `clue_gap_max` 已进入 `experiments/analysis/main.py` 的相关性表；
 2. 第 2 点的偏置已被 **P2-0（`carve()` 洗牌）** 修正：四象限密度从 0.80/0.84/0.38/0.39 回到 0.60 附近，
-   位置 Jaccard 0.6589 → 0.4299。过程见 `experiments/reports/p1-p2-report.md`，
+   位置 Jaccard 0.6589 → 0.4299。过程见 `experiments/reports/archive/p1-p2-report.md`，
    现役断言见 `tools/tests/verify_generation_distribution.gd`。
 
 **文档去向**：`experiments/reports/README.md` 是全部实验报告的状态索引；

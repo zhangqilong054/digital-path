@@ -1,6 +1,8 @@
 # 数字路径 · 视觉升级蓝图
 
 > **版本** V1.0 → **V1.1（已实施）** ｜ **日期** 2026-12-05 ｜ **状态** 阶段 1–5 与视觉回归全部落地，见 §10 实施记录  
+> **2026-12-06 修订**：连接带张开角改为按方向分档（正交 38° / 斜向 30°），断言 453 → 461；
+> 曾试的转角桥接弧已撤回（会被读成多余连线 / 遮数字，见 §10.8）。其余施工图口径不变。  
 > **基线** `c51c2ce`（音乐方案已落地）  
 > **本文定位**：可直接交给实施阶段的施工图——每个结论都对应仓库里的文件/常量/行号，每条改动都写明验收方式。  
 > 本文不是美术建议集，也不是「重做界面」。**保留暖纸桌游风格，把功能型界面做到独立解谜游戏的完成度。**
@@ -533,9 +535,9 @@ Godot 无 tabular figures 开关，右对齐是唯一稳的解。
 ### 6.5 回归命令（与现基线并列）
 
 ```bash
-GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
-"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 3501 / 0
-"$GODOT" --headless --path . --script res://tools/tests/verify_visual.gd          # 新增
+GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
+"$GODOT" --headless --path . --script res://tools/tests/verify_core.gd            # 现行 3525 / 0（施工时为 3501）
+"$GODOT" --headless --path . --script res://tools/tests/verify_visual.gd          # 现行 461 / 0（施工时新增 407）
 "$GODOT" --headless --path . --script res://tools/tests/verify_audio.gd           # 24 / 0（必须仍绿）
 "$GODOT" --headless --path . --script res://tools/tests/verify_difficulty.gd      # 149 / 0
 "$GODOT" --headless --path . --quit-after 120                                     # 0 SCRIPT ERROR
@@ -621,7 +623,7 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 ### 8.2 自动（`verify_core` + `verify_visual` 全绿）
 
 - [ ] 8 类视觉断言（§6.4）；
-- [ ] 3501 项核心断言（数值按 §6.3 迁移后）；
+- [ ] 3525 项核心断言（施工时为 3501，数值按 §6.3 迁移后）；
 - [ ] 音频 24 项、难度 149 项、生成 11 项照旧；
 - [ ] `--quit-after 120` 无 SCRIPT ERROR；
 - [ ] 无新增资源加载错误、无对象泄漏（除已知 Ogg playback 警告）。
@@ -701,10 +703,12 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 | 品牌图形位置 | 居中于 `h*0.36`（并要求由 Layout 给出） | `layout.gd` 输出 `title_y / title_sub_y / brand_y / title_caption_y / title_btn_y / title_btn2_y`，组成 498 高的居中块 | 900 高下 `h*0.36` 会撞副标题与主按钮 |
 | 标题按钮文案 | 「开始第 1 关」 | 采纳；同步改 `verify_core` 3 条文字断言 | 原文案是「第 1 关」，与页面上「本次为第 N 关」重复 |
 
-另外两处实现取舍（不影响设计结论）：
+另外三处实现取舍（不影响设计结论）：
 
 - `layout.gd` 保留 `toast_y` 字段但语义改为「浮层中心」，不占 `header_bottom`——比删字段少改一处 HUD 引用，且便于断言。
 - `meta_lower`（长玩法说明）不再绘制，改由控制器在第一次进普通关时发一次 toast；`set_info_lines()` 签名不变。
+- §2.4 计划新增 `assets/textures/icons/` 下的 5 个图标，实际未新增：设置 / 计时 / 撤销 / 重开 / 提示均沿用 HUD 自绘符号与文字，
+  维持「零新增位图」约束；该图标清单是备选方案，不是已落地的文件。
 
 ### 10.3 实测对比（同一关，720×900）
 
@@ -815,7 +819,7 @@ verify_parity.py  6 关 + 2 边界 / 0 失败
 | draw call（静止 / 动效峰值） | 277 / 329 | **277 / 329**（多边形填充+AA 描边未增加） |
 | 帧时间（静止 / 动效峰值） | 2.6 / 8.7 ms | 2.6 / 8.7 ms |
 
-**新增断言**（`verify_visual.gd` 407 → **453**，`_verify_edge_links`，4 尺寸 × 正交/斜向）：
+**新增断言**（`verify_visual.gd` 407 → **453**，`_verify_edge_links`，4 尺寸 × 正交/斜向；2026-12-06 又扩到 461，见 §10.8）：
 
 1. 带子**不逼近格心**（所有顶点到两端盘心 ≥ 0.85r）——直接锁死「从格子中心伸出线段」这个退化；
 2. 中段半宽 == `line_width/2`（±1），且正交与斜向同宽（±0.5），路径不许忽粗忽细；
@@ -825,3 +829,18 @@ verify_parity.py  6 关 + 2 边界 / 0 失败
 
 `tools/capture.gd` 新增 `--trace=N`（按关卡 `solution` 自动拖 1..N 号，走真实输入入口）与 `--hold=1`（停在拖动态），
 所以样张终于能拍出「已连线」状态，而不是永远只有空盘。
+
+### 10.8 修订：方向自适应张开角与桥接弧撤回（2026-12-06）
+
+实机反馈正交与斜线的视觉重量、端点衔接不一致。审计发现原几何只锁中段宽度，没锁盘缘宽度与可见墨量：
+s=64 / r=26、腰宽 20px 下用统一 38° 张开时，盘缘半宽正交 11.42px / 斜向 12.63px（斜向多 10%），
+可见墨量约 251px² / 832px²（3.3×）——盘间隙物理差 3.2×，盘缘多出的 10% 是纯粹的几何失配。
+
+- **P1 保留**：拆 `EDGE_FLARE_ORTH_DEG=38` / `EDGE_FLARE_DIAG_DEG=30`，`_edge_side()` 改为接收每条边的角度；
+  小格子自动抬到 `asin(half/r)+1°`，避免 `k_need` 夹到 0 后中点被夹细。盘缘半宽对齐到 11.42 / 11.45px，中段仍严格同宽。
+- **P2 试验已撤回**：曾按切点空隙 >20° 补同色盘缘弧（正交 90° 不补、正交+斜向 135° 补），
+  实机出现两类反例：弧贴在盘外被读成「额外连线」（1/4/5 等转角），弧压进盘里遮住数字（10/12/15）。
+  最终不补任何额外描边——盘体本身就是连接器，两端切点落在同一圆盘上即可读作连续路径。
+- **断言**：453 → 461，新增盘缘半宽差 ≤0.5px、可见墨量比 ≤3.5（盘间隙物理差 3.2×）。
+  `seam_gap_deg()` 保留为纯几何诊断函数，不参与绘制。
+- 现行口径见 `docs/design.md` §3.11；对应提交 `a399955`。
