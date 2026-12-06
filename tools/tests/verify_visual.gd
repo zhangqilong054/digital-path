@@ -183,15 +183,67 @@ func _verify_geometry_pure() -> void:
 					_check(panel.encloses(br), "%s 按钮 %s 不在面板内" % [kind, String(b["key"])])
 
 
+## 从 edge_shape 的多边形量出「盘缘半宽」和「可见墨量（盘间面积）」。
+## 盘缘半宽 = 曲线第一次穿过 x=r 时的横向半宽；墨量 = 对 x∈[r, span−r] 积分 2·h(x)。
+func _band_metrics(view, a: Vector2, b: Vector2) -> Dictionary:
+	var poly: PackedVector2Array = view.edge_shape(a, b)
+	if poly.size() < 4:
+		return {"rim_half": -1.0, "ink": -1.0}
+	var d: Vector2 = b - a
+	var span: float = d.length()
+	var u: Vector2 = d / span
+	var n: Vector2 = Vector2(-u.y, u.x)
+	var r: float = view.disc_radius()
+	var rim_half: float = -1.0
+	for i in range(poly.size() - 1):
+		var p0: Vector2 = poly[i]
+		var p1: Vector2 = poly[i + 1]
+		var x0: float = (p0 - a).dot(u)
+		var x1: float = (p1 - a).dot(u)
+		if absf(x1 - x0) < 1.0e-6:
+			continue
+		if (x0 - r) * (x1 - r) > 0.0:
+			continue
+		var t: float = clampf((r - x0) / (x1 - x0), 0.0, 1.0)
+		var h0: float = absf((p0 - a).dot(n))
+		var h1: float = absf((p1 - a).dot(n))
+		rim_half = h0 + (h1 - h0) * t
+		break
+	var half_count: int = int(poly.size() / 2)
+	var ink: float = 0.0
+	for i in range(half_count - 1):
+		var p0: Vector2 = poly[i]
+		var p1: Vector2 = poly[i + 1]
+		var x0: float = (p0 - a).dot(u)
+		var x1: float = (p1 - a).dot(u)
+		if absf(x1 - x0) < 1.0e-6:
+			continue
+		var lo: float = maxf(x0, r)
+		var hi: float = minf(x1, span - r)
+		if hi <= lo:
+			continue
+		var t0: float = (lo - x0) / (x1 - x0)
+		var t1: float = (hi - x0) / (x1 - x0)
+		var h0: float = absf((p0 - a).dot(n))
+		var h1: float = absf((p1 - a).dot(n))
+		var ha: float = h0 + (h1 - h0) * t0
+		var hb: float = h0 + (h1 - h0) * t1
+		ink += (ha + hb) * (hi - lo)
+	return {"rim_half": rim_half, "ink": ink}
+
+
 # ---------- ①-b 连接带几何：接缝必须藏在盘面 / 盘环内 ----------
 
 ## 旧版连线从格心拉到格心，被圆盘盖住后只剩「两头被切断的短柱」。
 ## 现在改画「腰宽固定 + 两端张开」的连接带，接缝落在盘内并被盘环盖住。
-## 这一组断言固定四条要求，改参数时任何一条被破坏都会红：
+## 这一组断言固定六条要求，改参数时任何一条被破坏都会红：
 ##   1) 带子绝不允许逼近格子中心（否则又变回「从中心伸出的线段」）
 ##   2) 中段宽度等于 line_width()（带子不许被压细或被撑肥）
 ##   3) 带子最宽处仍明显窄于圆盘（否则读作「灌进格子」而不是「一条带」）
 ##   4) 收口角点必须落在「盘面 + 盘环」的覆盖范围内（否则接缝露出来）
+##   5) 盘缘半宽正交/斜向一致（旧契约只锁中段，盘缘曾偷偷差 10%）
+##   6) 斜向/正交可见墨量 ≤3.5（盘间隙物理上差 3.2×，超过说明宽度也失控）
+## 转角不再补盘缘弧：实测那些弧会被读成额外连线，盘体本身负责衔接两端。
 func _verify_edge_links() -> void:
 	_check(BoardView.LINKED_RIM >= 1.5,
 		"已连线盘环 %.1f < 1.5：带子被盘面切断的接缝会露出来" % BoardView.LINKED_RIM)
@@ -212,6 +264,8 @@ func _verify_edge_links() -> void:
 			"cell=%d 收口角点落在盘环之外：%.2f > %.2f" % [
 				cell, sqrt(chord * chord + half * half), r + BoardView.LINKED_RIM * 0.5])
 		var mid_halves: Dictionary = {}
+		var rim_halves: Dictionary = {}
+		var inks: Dictionary = {}
 		for step in [Vector2(1, 0), Vector2(1, 1)]:
 			var a: Vector2 = Vector2(200.0, 200.0)
 			var b: Vector2 = a + step * float(cell)
@@ -237,6 +291,9 @@ func _verify_edge_links() -> void:
 					mid_gap = gap
 					mid_half = absf((p - a).dot(n))
 			mid_halves[step] = mid_half
+			var m: Dictionary = _band_metrics(view, a, b)
+			rim_halves[step] = float(m["rim_half"])
+			inks[step] = float(m["ink"])
 			# 1) 不逼近格心
 			_check(min_a >= r * 0.85 and min_b >= r * 0.85,
 				"cell=%d %s：带子逼近格心（%.1f / %.1f < %.1f），会变成「从中心伸出的线段」" % [
@@ -252,6 +309,14 @@ func _verify_edge_links() -> void:
 		_check(absf(float(mid_halves[Vector2(1, 0)]) - float(mid_halves[Vector2(1, 1)])) <= 0.5,
 			"cell=%d 正交/斜向带宽不一致：%.1f vs %.1f" % [
 				cell, float(mid_halves[Vector2(1, 0)]), float(mid_halves[Vector2(1, 1)])])
+		# 新增 5) 盘缘半宽必须也一致，不能只锁中段
+		_check(absf(float(rim_halves[Vector2(1, 0)]) - float(rim_halves[Vector2(1, 1)])) <= 0.5,
+			"cell=%d 盘缘半宽不一致：正交 %.2f / 斜向 %.2f" % [
+				cell, float(rim_halves[Vector2(1, 0)]), float(rim_halves[Vector2(1, 1)])])
+		# 新增 6) 墨量比有物理上限（盘间隙 12 vs 38.5px），超过说明宽度也失控
+		var ink_ratio: float = float(inks[Vector2(1, 1)]) / maxf(1.0, float(inks[Vector2(1, 0)]))
+		_check(ink_ratio <= 3.5,
+			"cell=%d 斜向/正交可见墨量 %.2f > 3.5（盘间隙差 3.2×，超过说明宽度也失控）" % [cell, ink_ratio])
 		view.free()
 
 

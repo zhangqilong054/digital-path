@@ -29,8 +29,10 @@ const POP_GAIN := 0.12
 ## 读作「两颗珠子之间插了一根短柱」；0.32 才有「带子」的量感。
 const LINE_NECK_RATIO := 0.32
 ## 连接带与圆盘相切的位置：离轴向的角度（≤0 = 等宽带子，不张开）。
-## 张开时贝塞尔两端沿圆的切向进出，交接处没有折角。
-const EDGE_FLARE_DEG := 38.0
+## 正交 38° 保持原有量感；斜向沿用 38° 会在盘缘处比正交宽约 10%（12.63 vs 11.42px），
+## 体感上「斜线更重」。30° 让斜向盘缘半宽回落到 11.45px，与正交基本齐平；中段仍严格同宽。
+const EDGE_FLARE_ORTH_DEG := 38.0
+const EDGE_FLARE_DIAG_DEG := 30.0
 ## 已连线格子的盘环宽度。深蓝圆环把「带子被盘面切断」的那一下盖住，接缝因此不可见。
 const LINKED_RIM := 2.0
 ## 单侧贝塞尔的取样段数（每条约 2×(段数+1) 个顶点，成本可忽略）
@@ -123,6 +125,37 @@ func line_width() -> float:
 	return maxf(4.0, roundf(float(cell_size) * LINE_NECK_RATIO))
 
 
+## 方向判定：dx/dy 同时非零即按斜向处理（8 邻域里的 4 条斜边）。
+static func edge_alpha_deg(delta: Vector2) -> float:
+	if absf(delta.x) > 1.0e-3 and absf(delta.y) > 1.0e-3:
+		return EDGE_FLARE_DIAG_DEG
+	return EDGE_FLARE_ORTH_DEG
+
+
+## 两条边在同一节点盘缘上的最小切点空隙（度）+ 起始角（弧度）。
+## 每条边在盘缘占 [φ−α, φ+α] 的角度区间；取四条边界组合里最小的正向空隙。
+static func seam_gap_deg(d1: Vector2, alpha1: float, d2: Vector2, alpha2: float) -> Dictionary:
+	var p1: float = d1.angle()
+	var p2: float = d2.angle()
+	var a1: float = deg_to_rad(alpha1)
+	var a2: float = deg_to_rad(alpha2)
+	var s1 := [p1 + a1, p1 - a1]
+	var s2 := [p2 + a2, p2 - a2]
+	var best: float = TAU
+	var start: float = 0.0
+	for x in s1:
+		for y in s2:
+			var g1: float = fposmod(y - x, TAU)
+			var g2: float = fposmod(x - y, TAU)
+			if g1 < best:
+				best = g1
+				start = x
+			if g2 < best:
+				best = g2
+				start = y
+	return {"gap": rad_to_deg(best), "start": start}
+
+
 ## 数字字号：同一块棋盘只允许一个字号。
 ## 旧版按位数分档（2 位 0.46s / 3 位 0.36s），同一屏上 97 比 103 大一号，读作两套数字体系。
 ## 现在改为「以盘上最长标签定一档」：上限仍是 0.46s，再向下逐 1px 收缩到实测字宽 ≤ 盘径 92%。
@@ -161,8 +194,9 @@ func board_num_font() -> int:
 
 
 ## 一条边的形状。两种画法共用同一套调用点：
-##   EDGE_FLARE_DEG ≤ 0 → 等宽带子，两端伸进圆盘内部（被盘面与盘环盖住，露出部分是矩形带）；
-##   EDGE_FLARE_DEG > 0 → 两侧与圆盘相切的贝塞尔（腰细、两端张开），交接处无折角。
+##   EDGE_FLARE_*_DEG ≤ 0 → 等宽带子，两端伸进圆盘内部（被盘面与盘环盖住，露出部分是矩形带）；
+##   EDGE_FLARE_*_DEG > 0 → 两侧与圆盘相切的贝塞尔（腰细、两端张开），交接处无折角。
+## 正交/斜向的张开角分开取值，保证盘缘处一样宽（详见常量说明）。
 ## 无论哪种，带子都不画到格子中心：旧版从圆心拉到圆心，被盘面盖住后只剩「两头被切断」的观感。
 func edge_shape(a: Vector2, b: Vector2) -> PackedVector2Array:
 	var poly := PackedVector2Array()
@@ -174,7 +208,13 @@ func edge_shape(a: Vector2, b: Vector2) -> PackedVector2Array:
 	var n: Vector2 = Vector2(-u.y, u.x)
 	var half: float = line_width() * 0.5
 	var r: float = disc_radius()
-	if EDGE_FLARE_DEG <= 0.0:
+	var alpha_deg: float = edge_alpha_deg(d)
+	# 小格子下 sin(alpha)·r 可能小于腰半宽，k_need 会被夹到 0、带子反而变细。
+	# 抬到 asin(half/r)+1°，保证任何尺寸下中点都能收到设计腰宽。
+	if alpha_deg > 0.0:
+		var min_alpha: float = rad_to_deg(asin(clampf(half / maxf(r, 1.0e-3), 0.0, 1.0))) + 1.0
+		alpha_deg = maxf(alpha_deg, min_alpha)
+	if alpha_deg <= 0.0:
 		var inset: float = r * 0.88
 		var p0: Vector2 = a + u * inset
 		var p3: Vector2 = b - u * inset
@@ -183,8 +223,8 @@ func edge_shape(a: Vector2, b: Vector2) -> PackedVector2Array:
 		poly.append(p3 - n * half)
 		poly.append(p0 - n * half)
 		return poly
-	var side_a: Dictionary = _edge_side(a, b, u, n, r, half)
-	var side_b: Dictionary = _edge_side(a, b, u, -n, r, half)
+	var side_a: Dictionary = _edge_side(a, b, u, n, r, half, alpha_deg)
+	var side_b: Dictionary = _edge_side(a, b, u, -n, r, half, alpha_deg)
 	for q in side_a["pts"]:
 		poly.append(q)
 	var pb: Array = side_b["pts"]
@@ -197,8 +237,8 @@ func edge_shape(a: Vector2, b: Vector2) -> PackedVector2Array:
 ## 三次贝塞尔：控制点沿切线放置，长度 k 由「曲线中点正好落在腰半宽上」解出
 ##   mid = r·sinα − 0.75·k·cosα = neck_half   →   k = (r·sinα − neck_half) / (0.75·cosα)
 ## 再夹到「两个控制点不得互相越过」的上限，避免短边（正交相邻 12px 间隙）上曲线自交。
-func _edge_side(a: Vector2, b: Vector2, u: Vector2, n: Vector2, r: float, neck_half: float) -> Dictionary:
-	var alpha: float = deg_to_rad(EDGE_FLARE_DEG)
+func _edge_side(a: Vector2, b: Vector2, u: Vector2, n: Vector2, r: float, neck_half: float, alpha_deg: float) -> Dictionary:
+	var alpha: float = deg_to_rad(alpha_deg)
 	var sa: float = sin(alpha)
 	var ca: float = cos(alpha)
 	var p0: Vector2 = a + u * (r * ca) + n * (r * sa)
