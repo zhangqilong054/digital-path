@@ -55,7 +55,10 @@ func _initialize() -> void:
 	_verify_geometry_pure()
 	_verify_edge_links()
 	_verify_narrow()
+	_verify_branding()
+	_verify_tutorial_layout()
 	await _verify_scene()
+	await _verify_tutorial()
 	print("[visual] 共 %d 项断言，失败 %d 项" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -392,6 +395,8 @@ func _verify_scene() -> void:
 	var orig_sound: bool = p.is_sound_on()
 	p.set_music_on(false)
 	var inst = scene.instantiate()
+	# 本组只量几何：首关引导的模态会顶掉底栏按钮，先关掉（引导本身另有专门断言组）
+	inst._skip_tutorial = true
 	get_root().add_child(inst)
 	await process_frame
 	inst.show_title()
@@ -587,6 +592,129 @@ func _verify_scene() -> void:
 	# 恢复用户设置
 	p.set_music_on(orig_music)
 	p.set_sound_on(orig_sound)
+	inst._audio.shutdown()
+	inst.queue_free()
+	await process_frame
+
+
+# ---------- ⑨ 品牌资产（图标 / 启动画面） ----------
+
+## 启动画面底色必须等于 CANVAS：不一致就会在进第一帧前闪一下别的颜色。
+## 图标与启动图形本身靠 docs/screenshots/icon-sizes.png 人眼确认，这里只守住「文件在、格式对」。
+func _verify_branding() -> void:
+	var bg: Color = ProjectSettings.get_setting("application/boot_splash/bg_color", Color.BLACK)
+	var canvas: Color = NPTheme.color(NPTheme.CANVAS)
+	_check(is_equal_approx(bg.r, canvas.r) and is_equal_approx(bg.g, canvas.g)
+		and is_equal_approx(bg.b, canvas.b),
+		"启动画面底色 %s 与 CANVAS %s 不一致（进第一帧前会闪）"
+			% [bg.to_html(false), canvas.to_html(false)])
+	var splash: String = String(ProjectSettings.get_setting("application/boot_splash/image", ""))
+	_check(not splash.is_empty() and ResourceLoader.exists(splash),
+		"启动画面图片不存在：%s" % splash)
+	_check(splash.get_extension().to_lower() == "png",
+		"启动画面必须是 PNG（引擎拒绝 SVG），当前 %s" % splash)
+	var icon: String = String(ProjectSettings.get_setting("application/config/icon", ""))
+	_check(not icon.is_empty() and ResourceLoader.exists(icon), "应用图标不存在：%s" % icon)
+
+
+# ---------- ⑩ 引导文案不溢出 ----------
+
+## 引导是纯静态文案，最容易出的问题就是窄屏下文字比面板宽 —— 顶区截断那类 bug 的翻版。
+## 这里对四档宽度、三步文案逐一量字宽，并顺带守住面板/按钮不越界。
+func _verify_tutorial_layout() -> void:
+	var steps: int = Overlay.TUTORIAL_STEPS.size()
+	_check(steps == 3, "引导应为 3 步，实际 %d 步" % steps)
+	for wv in NARROW_WIDTHS:
+		var h: float = 800.0 if wv < 500.0 else 900.0
+		for step in range(1, steps + 1):
+			var spec: Dictionary = Overlay.spec("tutorial", wv, h, {"step": step})
+			_check(not spec.is_empty(), "%.0f 宽第 %d 步没有生成弹窗描述" % [wv, step])
+			if spec.is_empty():
+				continue
+			var panel: Rect2 = spec["panel"]
+			_check(panel.position.x >= 0.0 and panel.end.x <= wv + 0.5,
+				"%.0f 宽第 %d 步面板横向越界：[%.0f, %.0f]"
+					% [wv, step, panel.position.x, panel.end.x])
+			_check(panel.position.y >= 0.0 and panel.end.y <= h + 0.5,
+				"%.0f 宽第 %d 步面板纵向越界：[%.0f, %.0f]"
+					% [wv, step, panel.position.y, panel.end.y])
+			for line in spec["lines"]:
+				var tw: float = NPTheme.font().get_string_size(String(line["text"]),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, int(line["size"])).x
+				_check(tw <= panel.size.x - 40.0,
+					"%.0f 宽第 %d 步文案超宽：%d 号字「%s」占 %.0f > %.0f"
+						% [wv, step, int(line["size"]), String(line["text"]), tw, panel.size.x - 40.0])
+			for b in spec["buttons"]:
+				var bx: float = panel.position.x + panel.size.x / 2.0 + float(b["dx"])
+				_check(bx - float(b["w"]) / 2.0 >= panel.position.x - 0.5
+					and bx + float(b["w"]) / 2.0 <= panel.end.x + 0.5,
+					"%.0f 宽第 %d 步按钮 %s 超出面板" % [wv, step, String(b["key"])])
+	var last: Dictionary = Overlay.spec("tutorial", 720.0, 900.0, {"step": steps})
+	_check(String(last["buttons"][1]["label"]) == "开始",
+		"最后一步的按钮文案应为「开始」，实际 %s" % String(last["buttons"][1]["label"]))
+
+
+# ---------- ⑪ 首关引导的触发与一次性 ----------
+
+## 引导是「跨局状态 + 模态」，只有真场景能验：弹出 → 翻页 → 收尾 → 不再弹。
+func _verify_tutorial() -> void:
+	var p = Platform.get_instance()
+	var orig: bool = p.is_tutorial_seen()
+	p.set_tutorial_seen(false)
+
+	var scene = load("res://scenes/main.tscn")
+	var inst = scene.instantiate()
+	get_root().add_child(inst)
+	await process_frame
+	inst.start_level(0)
+	await process_frame
+	var hud = inst._hud
+	_check(hud.has_modal(), "首关第一次进入应弹出引导")
+	_check(hud._modal == "tutorial", "弹窗类型应为 tutorial，实际 %s" % hud._modal)
+	_check(String(hud._modal_spec().get("title", "")) == String(Overlay.TUTORIAL_STEPS[0]["title"]),
+		"第 1 步标题不符：%s" % String(hud._modal_spec().get("title", "")))
+
+	# 引导期间点棋盘不应启动笔画：守的是 hud.handle_pointer 末尾那句
+	# 「弹窗遮罩本身也吞掉点击」——把它删掉，点击就会穿透到棋盘。
+	# 只查 filled 抓不到：线索格本来就落不了子，必须看笔画状态本身。
+	var before: int = int(inst._board.filled())
+	var xf: Transform2D = inst._view.get_global_transform_with_canvas()
+	inst._pointer(xf * inst._view.cell_center(0), true)
+	_check(not inst._stroke.active, "引导打开时按下棋盘启动了笔画（模态没挡住输入）")
+	inst._pointer(xf * inst._view.cell_center(0), false)
+	await process_frame
+	_check(int(inst._board.filled()) == before,
+		"引导打开时点棋盘改了局面：%d → %d" % [before, int(inst._board.filled())])
+
+	hud._on_button("tut_next")
+	await process_frame
+	_check(String(hud._modal_spec().get("title", "")) == String(Overlay.TUTORIAL_STEPS[1]["title"]),
+		"第 2 步标题不符")
+	hud._on_button("tut_next")
+	await process_frame
+	var s3: Dictionary = hud._modal_spec()
+	_check(String(s3.get("title", "")) == String(Overlay.TUTORIAL_STEPS[2]["title"]), "第 3 步标题不符")
+	_check(String(s3["buttons"][1]["label"]) == "开始", "最后一步按钮应为「开始」")
+
+	hud._on_button("tut_next")
+	await process_frame
+	_check(not hud.has_modal(), "走完三步后弹窗应关闭")
+	_check(p.is_tutorial_seen(), "看完引导应写入「已看过」标记")
+
+	inst.start_level(0)
+	await process_frame
+	_check(not hud.has_modal(), "第二次进入首关不应再弹引导")
+
+	# 跳过路径：清标记重进，点「跳过」也要落标记
+	p.set_tutorial_seen(false)
+	inst.start_level(0)
+	await process_frame
+	_check(hud.has_modal(), "清掉标记后应重新弹出引导")
+	hud._on_button("tut_skip")
+	await process_frame
+	_check(not hud.has_modal() and p.is_tutorial_seen(), "「跳过」应关闭引导并落标记")
+
+	p.set_tutorial_seen(orig)
 	inst._audio.shutdown()
 	inst.queue_free()
 	await process_frame

@@ -4,12 +4,13 @@
 ##   --level N  显示关卡号（影响特殊规则），0 = 不指定
 ##   --board N  静态包第 N 关的棋盘内容（1 起），0 = 首关
 ##   --debug    生命与提示不消耗
+##   --notut    不弹首关引导（截图工具与回归脚本用，避免模态挡住棋盘）
 
 extends RefCounted
 
 
 static func parse(args: PackedStringArray) -> Dictionary:
-	var out: Dictionary = {"level": 0, "board": 0, "debug": false}
+	var out: Dictionary = {"level": 0, "board": 0, "debug": false, "no_tutorial": false}
 	var i: int = 0
 	while i < args.size():
 		var a: String = String(args[i])
@@ -29,5 +30,7 @@ static func parse(args: PackedStringArray) -> Dictionary:
 			out["board"] = maxi(0, val.to_int())
 		elif a == "--debug":
 			out["debug"] = true
+		elif a == "--notut":
+			out["no_tutorial"] = true
 		i += 1
 	return out

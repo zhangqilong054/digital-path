@@ -514,6 +514,9 @@ func _verify_main_scene() -> void:
 	# 回归进程不播放音乐：先关掉再 detach，避免 headless 退出时残留 AudioStream 引用
 	p.set_music_on(false)
 	var inst = scene.instantiate()
+	# 本组测的是输入链路 / 设置 / 结算，首关引导的模态会吞掉点击并顶掉底栏按钮。
+	# 引导的触发与一次性由 verify_visual._verify_tutorial 专门覆盖，这里必须在 _ready 前关掉。
+	inst._skip_tutorial = true
 	get_root().add_child(inst)
 	await process_frame
 	# _ready 已执行完；音乐已按设置关闭，BGM 流不会加载，headless 退出时不会残留

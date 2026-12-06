@@ -22,6 +22,7 @@ const Layout = preload("res://scripts/core/layout.gd")
 const NPTheme = preload("res://scripts/ui/theme.gd")
 const BoardView = preload("res://scripts/ui/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
+const Overlay = preload("res://scripts/ui/overlay.gd")
 const Backdrop = preload("res://scripts/ui/backdrop.gd")
 const Platform = preload("res://scripts/platform.gd")
 const AudioManager = preload("res://scripts/audio/audio_manager.gd")
@@ -61,6 +62,10 @@ var _press_consumed: bool = false
 var _lock_was_open: bool = false
 ## 玩法说明只在一局游戏里第一次进场时用 toast 报一次（顶区不再常驻这条）
 var _onboard_shown: bool = false
+## 首关引导：外部（截图工具 / 回归脚本）可在 add_child 之前置 true 跳过；
+## --notut 也会置位。_ready 里用「或」合并，避免外部设置被命令行默认值覆盖。
+var _skip_tutorial: bool = false
+var _tutorial_step: int = 1
 
 # 只读视图：关卡相关状态归 LevelSession 所有，这里仅转发给回归脚本与 HUD
 var _level_no: int:
@@ -135,6 +140,7 @@ func _ready() -> void:
 	# --board N 指定静态包第 N 关的棋盘内容；--debug 生命与提示不消耗。
 	var dbg: Dictionary = _parse_debug_args(OS.get_cmdline_user_args())
 	_debug = bool(dbg["debug"])
+	_skip_tutorial = _skip_tutorial or bool(dbg["no_tutorial"])
 	_board_index = int(dbg["board"])
 	if int(dbg["level"]) > 0:
 		_session.level_no = int(dbg["level"])
@@ -294,12 +300,44 @@ func _open_level(lv: Dictionary) -> void:
 	_view.set_highlight(-1)
 	_view.set_hint_target(-1)
 	_redraw()
+	# 首关第一次进入：先给 3 步引导（可跳过、只出现一次）。
+	# 引导本身已经把玩法讲完，所以这条分支不再叠 toast，直接收尾。
+	if _should_show_tutorial():
+		_tutorial_step = 1
+		_onboard_shown = true
+		_hud.show_tutorial(1, Callable(self, "_tutorial_next"), Callable(self, "_tutorial_skip"))
+		return
 	# 顶区不再常驻玩法说明：第一次进普通关时用 toast 报一次（特殊关报规则本身）
 	if not SequenceRule.label(_rule).is_empty():
 		_hud.show_toast(SequenceRule.label(_rule))
 	elif not _onboard_shown:
 		_onboard_shown = true
 		_hud.show_toast(_hud.gameplay_line())
+
+
+## 引导只在「首关 + 没看过 + 没被显式关掉」时出现
+func _should_show_tutorial() -> bool:
+	if _skip_tutorial or _session.level_no != 1:
+		return false
+	return not Platform.get_instance().is_tutorial_seen()
+
+
+func _tutorial_next() -> void:
+	_tutorial_step += 1
+	if _tutorial_step > Overlay.TUTORIAL_STEPS.size():
+		_finish_tutorial()
+		return
+	_hud.show_tutorial(_tutorial_step, Callable(self, "_tutorial_next"), Callable(self, "_tutorial_skip"))
+
+
+func _tutorial_skip() -> void:
+	_finish_tutorial()
+
+
+## 看完和跳过都算「看过」：引导的价值是一次性的，反复弹只会烦人
+func _finish_tutorial() -> void:
+	_tutorial_step = 1
+	Platform.get_instance().set_tutorial_seen(true)
 
 
 func request_restart() -> void:
