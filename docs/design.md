@@ -11,7 +11,7 @@
 | 项 | 值 |
 |---|---|
 | 引擎 | Godot **4.7.2.stable.official.ed1daf0bf** |
-| 安装目录 | `E:\Apps\Godot_v4.7.2`（`Godot_v4.7.2-stable_win64_console.exe` 用于命令行验证） |
+| 安装目录 | `E:\Apps\Godot_v4.7.2`（命令行用 `Godot.console.exe`；旧名 `Godot_v4.7.2-stable_win64_console.exe` 已不存在） |
 | 工程目录 | `E:\app\games\digital-path` |
 | 主场景 | `res://scenes/main.tscn`（根节点挂 `scripts/game_controller.gd`） |
 | 设计分辨率 | 默认 720×900（桌面编辑器可完整显示底部操作栏），`canvas_items` + `expand`，GL Compatibility；长屏手机仍会按 `expand` 扩展高度 |
@@ -66,8 +66,10 @@
 ### 3.1 坐标系翻转
 Cocos 以画布中心为原点、y 向上；Godot `Control` 以左上角为原点、y 向下。
 `layout.gd` 按 `godot_y = visible_h / 2 - cocos_y` 重算，其余数学完全一致：
-基准屏 720×1280 下 `top_y=50`、`header_bottom=256`、`footer_top=1168`、`cell=64`、`board_y=712`；
-项目默认 720×900 预览下 `footer_top=788`、`cell=46`、`board_y=522`，棋盘上下各留 36px 给统计条 / 操作提示，两者不再压住首末行。
+视觉升级 v2 后顶区从 7 条带压到 3 条带（256 → 180），上表 y 值已失效；现行口径：
+720×1280 下 `top_y=46`、`header_bottom=180`、`footer_top=1168`、`cell=64`、`board_y=674`；
+项目默认 720×900 预览下 `header_bottom=180`、`footer_top=788`、`cell=55`、`board_y=484`，棋盘上下各留 29px 净空，
+不再压住首末行。具体以 `scripts/core/layout.gd` 的 `compute_hud_layout()` 为准（§3.11）。
 
 ### 3.2 渲染与输入
 - 棋盘、连线、数字、道具、提示圆环、临时动效全部在 `BoardView._draw()` 中按顺序绘制，层级即调用顺序。
@@ -219,7 +221,7 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
    标题页品牌图形（5 节点折线 + 10×10 点阵）全部代码绘制，遵守既有「白色蒙版 + modulate」的资源契约。
 
 危险操作统一降权重：设置面板的「退出关卡」是灰底红字次级按钮，重开确认里「取消」才是金按钮；
-底栏收成 撤销 / 提示 两枚 220×68（重开只留在设置面板）。回归入口 `tools/tests/verify_visual.gd`（453 项）。
+底栏收成 撤销 / 提示 两枚 220×68（重开只留在设置面板）。回归入口 `tools/tests/verify_visual.gd`（461 项）。
 
 ---
 
@@ -257,32 +259,32 @@ Python `experiments/logic_solver/difficulty_model.py`、CP-SAT 生成器；`tool
 ## 5. 验证
 
 ```bash
-# 核心逻辑回归 + 关卡数据校验 + 主场景冒烟（3525 项断言）
-"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+# 核心逻辑回归 + 关卡数据校验 + 主场景加载冒烟（3525 项断言；另有独立的 --quit-after 120）
+"E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_core.gd
 
-# 视觉回归：色板 / WCAG 对比度 / 绘制矩形==命中矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号整盘统一且不越盘 / 连接带接缝（453 项）
-"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+# 视觉回归：色板 / WCAG 对比度 / 绘制矩形==命中矩形 / 布局不互压 / 弹窗边界 / 动效不泄漏 / 字号整盘统一且不越盘 / 连接带接缝（461 项）
+"E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_visual.gd
 
 # 音频资源 / 双总线 / 音量映射 / duck（24 项断言，无需音频设备）
-"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+"E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_audio.gd
 
 # 主场景运行 120 帧后退出；-- 后可带调试参数（如 -- --level=10 --board=2 --debug）
-"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+"E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" --quit-after 120
 
-# 生成分布 / 位置 Jaccard / gf / 剪枝有效性（11 项断言，60 关约 70 秒）
-"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+# 生成分布 / 位置 Jaccard / gf / 剪枝有效性（11 项断言，60 关约 40–90 秒，随机器波动）
+"E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_generation_distribution.gd -- --count 60
 
 # 难度三方一致：GDScript 对 golden，Python 再复算一遍
-"E:/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe" \
+"E:/Apps/Godot_v4.7.2/Godot.console.exe" \
   --headless --path "E:/app/games/digital-path" \
   --script res://tools/tests/verify_difficulty.gd
 python experiments/logic_solver/verify_parity.py
@@ -317,4 +319,4 @@ node tools/stats-levels.mjs --seeds 10 --per 8               # 多种子生成�
       待玩家体感数据验证后再决定是否重新校准或改用新生成器产出的关卡池。
 - [ ] P1 逻辑求解器判据 ρ ≤ −0.3 未达（实测 0.0534）：逻辑可解与 DFS 搜索节点在本数据集近似正交，
       因此 `stuck_ratio` 只作为 0.3 权重的次要特征，不再单独承担难度判据；最终仍应以玩家数据校准。
-      详见 `experiments/reports/p1-p2-report.md`。
+      详见 `experiments/reports/archive/p1-p2-report.md`。

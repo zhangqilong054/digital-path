@@ -2,15 +2,15 @@
 ## 与 verify_core.gd 分离，避免核心回归被生成耗时拖慢。
 ##
 ## 运行：
-##   Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> \
+##   Godot.console.exe --headless --path <项目> \
 ##     --script res://tools/verify_generation_distribution.gd -- [--count 60]
 ##
-## 断言组（阈值来自 experiments/reports/next-step-plan-v3.html）：
+## 断言组（阈值来自 experiments/reports/archive/next-step-plan-v3.html）：
 ##   1. 空间分布：四象限线索密度各在 0.50-0.70
-##   2. 位置多样性：位置 Jaccard 均值 <= 0.50（当前 0.4299）
-##   3. gf 口径：trial_nodes_final / 空格数 中位数在 3.0-9.0（当前 5.75）
+##   2. 位置多样性：位置 Jaccard 均值 <= 0.50（近期实测 0.43）
+##   3. gf 口径：trial_nodes_final / 空格数 中位数在 3.0-9.0（近期实测 4.5-5.8）
 ##   4. 剪枝有效性：同批关卡开/关剪枝解数都=1，剪枝版节点数 <= 非剪枝版
-##   5. 生成效率：单关耗时中位数 < 3000ms（当前 799ms）
+##   5. 生成效率：单关耗时中位数 < 3000ms（近期实测 0.8-1.1 s，随机器波动）
 ##
 ## 非破坏性：不改 generator.gd、不改 baseline、不重生成 300 关、不写 data/。
 

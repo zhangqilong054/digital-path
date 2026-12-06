@@ -1,6 +1,6 @@
 ## Headless 端到端验证：核心逻辑回归 + 关卡数据校验 + 主场景冒烟。
 ## 运行：
-##   Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> --script res://tools/verify_core.gd
+##   Godot.console.exe --headless --path <项目> --script res://tools/tests/verify_core.gd
 
 extends SceneTree
 

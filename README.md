@@ -30,7 +30,7 @@ Godot 4 实现，界面全部代码自绘，关卡由程序生成并校验唯一
 ```bash
 # 编辑器：导入 project.godot 后按 F5
 # 或命令行直接运行
-godot --path .
+godot --path .   # 本机 godot 不在 PATH，可换成 "/e/Apps/Godot_v4.7.2/Godot.console.exe" --path .
 
 # 调试：跳过标题页直接进第 N 关（特殊规则按关卡号生效，棋盘内容用静态首关）
 godot --path . -- --level=5
@@ -59,7 +59,7 @@ godot --path . -- --level=10 --board=2 --debug
 ## 回归验证
 
 ```bash
-GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
+GODOT="/e/Apps/Godot_v4.7.2/Godot.console.exe"
 
 # 核心逻辑 + 关卡数据 + 输入链路 + 棋盘池 + 排版断言 + 音量滑块（headless）
 "$GODOT" --headless --path . --script res://tools/tests/verify_core.gd
@@ -75,7 +75,7 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 # 属混音线程延迟归还 playback 的引擎行为（见 docs/design.md §3.4 已知问题），只以 SCRIPT ERROR 为门槛
 "$GODOT" --headless --path . --quit-after 120
 
-# 生成分布回归（60 关约 40 秒；--count 10 可快速自测）
+# 生成分布回归（60 关约 40–90 秒，随机器波动；--count 10 可快速自测）
 "$GODOT" --headless --path . --script res://tools/tests/verify_generation_distribution.gd -- --count 60
 
 # 统一难度模型：GDScript 与 Node golden 一致性（Python 侧再跑 parity）
@@ -83,20 +83,20 @@ GODOT="/e/Apps/Godot_v4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 python experiments/logic_solver/verify_parity.py
 ```
 
-当前输出：
+示例输出（耗时与总耗时随机器波动，其余为确定性指标）：
 
 ```
 [verify] digital-path 核心逻辑回归开始
 [verify] 共 3525 项断言，失败 0 项
 
-[visual] 共 453 项断言，失败 0 项
+[visual] 共 461 项断言，失败 0 项
 
 === verify_audio ===
 --- 24 断言通过 / 0 失败 ---
 
 [dist-verify] 分布回归开始，样本 60 关
 [dist-verify] 象限密度 = 0.5933 / 0.5987 / 0.6193 / 0.5887
-[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.53  耗时中位 = 572ms
+[dist-verify] 位置J均值 = 0.4300  gf中位 = 4.53  耗时中位 = 572ms（示例；本机另一次实测 1054ms）
 [dist-verify] 剪枝节点中位：开 394 / 关 486（减少 19%）
 [dist-verify] 11 项断言，失败 0 项
 
@@ -108,11 +108,13 @@ python experiments/logic_solver/verify_parity.py
 
 生成分布回归（`verify_generation_distribution.gd`，独立于核心回归）另断言：四象限线索密度 0.50–0.70、位置 Jaccard ≤ 0.50、gf 中位 3.0–9.0、连通性剪枝开/关解数一致且节点数递减、单关耗时中位 < 3000ms。该脚本只生成 60 关到内存，不写文件、不改 baseline。
 
-视觉回归（`verify_visual.gd`，453 项）断言：37 个语义色常量齐全且是合法 hex、WCAG 对比度（玩家数字 ≥4.5、线索 ≥7、辅助文字 ≥4.5、空格圆环落在 1.4–2.2、两层进度条 ≥2.5）、
+视觉回归（`verify_visual.gd`，461 项）断言：37 个语义色常量齐全且是合法 hex、WCAG 对比度（玩家数字 ≥4.5、线索 ≥7、辅助文字 ≥4.5、空格圆环落在 1.4–2.2、两层进度条 ≥2.5）、
 每个按钮的绘制矩形与命中矩形同源且不越出内容区、按下态不改 `_btns` 的 rect、顶区 9 组元素两两不互压、toast 浮层不进棋盘、三类弹窗在 560/720/1080 × 900/1280/2340 下整块不越界、
 动效 2 秒内清空且动效期间按钮矩形不变、**同一块棋盘只有一个字号**（按盘上最长标签定档，2/3 位混排不出现大小两档），且 s∈{28,46,55,64} × 最长标签∈{9,97,199} 实测字宽都不越盘；
 **连接带几何**（4 尺寸 × 正交/斜向）：带子不逼近格心（≥0.85r）、中段半宽 == `line_width/2`、最宽处 ≤ 0.75r、
-收口角点 ≤ `r + 半个环宽`（保证「带子被盘面切断」的接缝永远藏在盘环下），且正交与斜向同宽。截图样张用 `tools/capture.gd` 重拍（`docs/screenshots/`；`--trace=N` 自动拖出 1..N 号路径，`--hold=1` 停在拖动态）；
+收口角点 ≤ `r + 半个环宽`（保证「带子被盘面切断」的接缝永远藏在盘环下）；张开角按方向分档（正交 38° / 斜向 30°），
+盘缘半宽差 ≤0.5px、可见墨量比 ≤3.5，避免斜线视觉重量多出 10%。转角不补额外描边（试过的盘缘弧会被读成多余连线，
+压进盘面还会遮数字），盘体本身就是连接器。截图样张用 `tools/capture.gd` 重拍（`docs/screenshots/`；`--trace=N` 自动拖出 1..N 号路径，`--hold=1` 停在拖动态）；
 性能用 `tools/probe_perf.gd` 实测（带窗口跑，关垂直同步）：静止 277 draw call / 2.4 ms，动效峰值 327 / 11.4 ms，均在 420 / 16.6 ms 预算内。
 
 难度一致性回归（`verify_difficulty.gd`）逐关对比 `tools/difficulty_golden.json` 的 gf、log_gf、stuck_ratio、score、tier、censored、逻辑状态与推理步数，并断言 `levels.gd` 拒绝 difficulty 0/4、运行时生成关卡带真实且可复现的标签、旋转输入后对称平均 gf 不变、配置缺失时 `evaluate()` 返回空而不产出假档位；`verify_parity.py` 用 Python 重新计算同一份 golden（含边界样本），三方实现必须一致。
@@ -156,7 +158,9 @@ node tools/difficulty.mjs --relabel data/levels-pool.json --apply
 
 > **数据状态**：`data/levels.json`（24 关）与 `data/levels-pool.json`（165 关）已于 2026-12-05 用 `difficulty-v1` 原地重标（`--apply`），并写入 `difficulty_score` / `difficulty_model` 字段。
 > 新分布为 static 1/8/15、pool 29/36/100（旧标签 3/15/6、68/47/50）。注意模型阈值取自 GDScript 新基线，
-> 这两份 data 出自 Node 旧生成器，档3 占比偏高属跨生成器分布偏移；三星目标时间 150/240/330s 未改，待玩家体感复核。
+> 这两份 data 出自 Node 旧生成器，档3 占比偏高属跨生成器分布偏移；三星目标时间已于 2026-12-05 按 S4 单人实测从 150/240/330s
+> 下调到 **75/90/110s**（见 `core/rules.gd` 的 `TIER_SECONDS`），但样本里最慢 76s 仍未触发降星，时间维度的区分力待多人样本复核。
+> 同一份 S4 数据也导致难度评价器冻结（`difficulty-v1` 不动，见 `docs/design.md` §3.8）。
 >
 > **标定范围**：模型归一化来自 10×10、60 线索的基线（游戏实际棋盘）。6×6 等其它尺寸属于分布外，`tools/stats-levels.mjs` 的 6×6 默认参数只用于观察生成成功率，不应拿来解读难度档位。
 
@@ -206,11 +210,15 @@ node tools/stats-levels.mjs --w 10 --h 10 --per 8 --easy 65 --medium 60 --hard 5
 | `tools/lib/{grid,solver,logic,model}.mjs` | 网格变换 / DFS 计数 / 逻辑求解 / 特征与分档 |
 | `tools/calibrate-difficulty.mjs` | 用基线快照校准难度配置 |
 | `tools/difficulty_golden.json` | Node 生成的逐关特征 golden，供 GDScript/Python 对齐 |
-| `tools/tests/verify_core.gd` | headless 回归脚本 |
+| `tools/tests/verify_core.gd` | headless 核心回归脚本 |
+| `tools/tests/verify_visual.gd` | 视觉回归：色板 / 对比度 / 命中矩形 / 布局 / 连接带几何 |
 | `tools/tests/verify_difficulty.gd` | 难度模型一致性回归 |
 | `tools/tests/verify_audio.gd` | 音频资源 / 双总线 / 音量映射静态回归 |
+| `tools/tests/verify_generation_distribution.gd` | 生成分布 / 位置 Jaccard / 剪枝有效性回归 |
+| `tools/capture.gd` / `tools/probe_perf.gd` | 带窗口运行的截图工具（支持 `--trace=N`）与性能探针 |
 | `tools/stats-levels.mjs` | 多种子批量生成统计报告 |
-| `docs/design.md` | 设计文档：坐标换算、布局参数、实现差异 |
+| `docs/design.md` | 设计文档：现行口径（含难度模型冻结范围、视觉系统 v2） |
+| `docs/visual-upgrade-plan.md` | 视觉升级蓝图与实施记录：色板 / 字号 / 间距的唯一来源 |
 | `docs/experiment-supplement.md` | 数据编码约定（现行规范）+ M1–M5 执行记录与验收模板 |
 | `experiments/reports/README.md` | **实验报告索引**：每份报告的状态、结论落点、复现命令、归档清单 |
 | `experiments/reports/` | 实验报告（运行产物与基线快照只在本地保留，见 `experiments/.gitignore`） |
