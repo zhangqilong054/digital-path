@@ -321,11 +321,14 @@ func flash_edge(a: int, b: int) -> void:
 	_spawn_ring(mid.x, mid.y, NPTheme.PAPER, 2.0, line_width() * 0.62, 0.18, 0.0)
 
 
-func celebrate() -> void:
+## 通关庆祝环：环数随星级（1★ 单环 / 2★ 双环 / 3★ 三环），金蓝交替。
+## 只改「有几环」，时长 0.42s、0.05s 递进与缓动都不动 —— 3★ 的观感与旧版完全一致。
+func celebrate(stars: int = 3) -> void:
 	var max_r: float = maxf(size.x, size.y) * 0.55
-	_spawn_ring(size.x / 2.0, size.y / 2.0, NPTheme.KEY_GOLD, float(cell_size) * 0.3, max_r, 0.42, 0.0)
-	_spawn_ring(size.x / 2.0, size.y / 2.0, NPTheme.LINE, float(cell_size) * 0.3, max_r, 0.42, 0.05)
-	_spawn_ring(size.x / 2.0, size.y / 2.0, NPTheme.KEY_GOLD, float(cell_size) * 0.3, max_r, 0.42, 0.1)
+	for i in range(clampi(stars, 1, 3)):
+		_spawn_ring(size.x / 2.0, size.y / 2.0,
+			NPTheme.KEY_GOLD if i % 2 == 0 else NPTheme.LINE,
+			float(cell_size) * 0.3, max_r, 0.42, float(i) * 0.05)
 
 
 func _spawn_ring(cx: float, cy: float, hex: String, r0: float, r1: float, dur: float, delay: float) -> void:
