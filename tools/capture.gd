@@ -6,6 +6,9 @@
 ##   --shot=名字        输出 docs/screenshots/<名字>.png
 ##   --level=N          交给 game_controller 跳过标题页直进第 N 关
 ##   --scene=title|game|settings|settings-game|finish|fail|confirm
+##   --viewport=WxH     离屏渲染到该尺寸的 SubViewport（窗口本身不放大）。
+##                      用于超过桌面高度的尺寸（如 720x2340）：窗口会被系统钳到屏幕高度，
+##                      直接 --resolution 只能拿到 720x1055。
 
 extends SceneTree
 
@@ -51,6 +54,8 @@ func _initialize() -> void:
 	var trace_to: int = 0
 	# --hold=1：拖到最后一格不松手，用于拍「正在连线」的高亮态
 	var hold: bool = false
+	# --viewport=WxH：离屏尺寸；(0,0) 表示直接用窗口
+	var vp_size: Vector2i = Vector2i.ZERO
 	for a in args:
 		if a.begins_with("--shot="):
 			shot = a.substr(7)
@@ -62,13 +67,27 @@ func _initialize() -> void:
 			trace_to = int(a.substr(8))
 		elif a.begins_with("--hold="):
 			hold = a.substr(7) == "1"
+		elif a.begins_with("--viewport="):
+			var wh: PackedStringArray = a.substr(11).split("x")
+			if wh.size() == 2:
+				vp_size = Vector2i(int(wh[0]), int(wh[1]))
 	var pack = load("res://scenes/main.tscn")
 	if pack == null:
 		push_error("[capture] main.tscn 加载失败")
 		quit(1)
 		return
 	var inst = pack.instantiate()
-	get_root().add_child(inst)
+	# 离屏通道：窗口高度受桌面限制，超长屏（720x2340）只能渲染进 SubViewport
+	var sub: SubViewport = null
+	if vp_size.x > 0 and vp_size.y > 0:
+		sub = SubViewport.new()
+		sub.size = vp_size
+		sub.transparent_bg = false
+		sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		get_root().add_child(sub)
+		sub.add_child(inst)
+	else:
+		get_root().add_child(inst)
 	for i in range(6):
 		await process_frame
 	# 标题页 / 设置 / 弹窗都靠 HUD 的公开接口切换，与真实流程同一条路径
@@ -98,7 +117,11 @@ func _initialize() -> void:
 		_trace_path(inst, trace_to, hold)
 	for i in range(maxi(wait_frames, 2)):
 		await process_frame
-	var img: Image = get_root().get_texture().get_image()
+	# 离屏渲染要等本帧真正画完再取纹理，否则拿到的是上一帧甚至空白
+	if sub != null:
+		await RenderingServer.frame_post_draw
+	var img: Image = (sub.get_texture().get_image() if sub != null
+			else get_root().get_texture().get_image())
 	var path: String = "res://docs/screenshots/%s.png" % shot
 	var err: int = img.save_png(path)
 	if err != OK:
